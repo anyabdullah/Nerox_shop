@@ -1,0 +1,159 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #F4F6FA;
+  --bg-surface: #FFFFFF;
+  --bg-surface-elevated: #EDF1F7;
+  --bg-glass: rgba(255, 255, 255, 0.82);
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text-primary: #0B1020;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --accent-cyan: #0099B8;
+  --accent-cyan-bright: #00F0FF;
+  --accent-violet: #6D28D9;
+  --accent-violet-bright: #7000FF;
+  --accent-success: #059669;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #050508;
+  --bg-surface: #0C0D12;
+  --bg-surface-elevated: #12141C;
+  --bg-glass: rgba(12, 13, 18, 0.78);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+  --accent-cyan: #00F0FF;
+  --accent-cyan-bright: #00F0FF;
+  --accent-violet: #7000FF;
+  --accent-violet-bright: #7000FF;
+  --accent-success: #10B981;
+}
+
+@layer base {
+  html {
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: "Plus Jakarta Sans", "DM Sans", -apple-system, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hero radial glow inspired by studio lighting */
+.hero-ambient {
+  background:
+    radial-gradient(640px circle at 76% 42%, rgba(0, 240, 255, 0.14), transparent 55%),
+    radial-gradient(560px circle at 58% 36%, rgba(112, 0, 255, 0.22), transparent 60%),
+    radial-gradient(900px circle at 20% 20%, rgba(112, 0, 255, 0.06), transparent 65%);
+}
+
+:root:not(.dark) .hero-ambient {
+  background:
+    radial-gradient(640px circle at 76% 42%, rgba(0, 153, 184, 0.12), transparent 55%),
+    radial-gradient(560px circle at 58% 36%, rgba(109, 40, 217, 0.10), transparent 60%);
+}
+
+/* Primary brand CTA gradient */
+.btn-nerox-gradient {
+  background: linear-gradient(95deg, #7000FF 0%, #3B82F6 52%, #00E5FF 100%);
+  box-shadow: 0 8px 28px -6px rgba(112, 0, 255, 0.45), 0 0 18px -8px rgba(0, 240, 255, 0.6);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), filter 180ms ease;
+}
+
+.btn-nerox-gradient:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 12px 32px -6px rgba(112, 0, 255, 0.55), 0 0 24px -6px rgba(0, 240, 255, 0.72);
+}
+
+.btn-nerox-gradient:active {
+  transform: translateY(0px);
+}
+
+/* Studio pedestal cylinder styling for hero product */
+.hero-pedestal {
+  background: linear-gradient(90deg, #06070A 0%, #161820 26%, #0D0F15 56%, #1D212B 78%, #07080B 100%);
+  box-shadow: 0 -2px 24px rgba(0, 240, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+:root:not(.dark) .hero-pedestal {
+  background: linear-gradient(90deg, #CBD5E1 0%, #E2E8F0 28%, #CBD5E1 56%, #F1F5F9 78%, #94A3B8 100%);
+  box-shadow: 0 20px 40px -20px rgba(15, 23, 42, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+/* Drifting ambient studio halos behind 3D hero laptop */
+@keyframes heroGlowDriftA {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-24px, 18px, 0) scale(1.06); }
+}
+
+@keyframes heroGlowDriftB {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(18px, -22px, 0) scale(1.08); }
+}
+
+.hero-orb-violet {
+  background: radial-gradient(circle, rgba(112, 0, 255, 0.28) 0%, rgba(112, 0, 255, 0) 68%);
+  animation: heroGlowDriftA 11s ease-in-out infinite;
+}
+
+.hero-orb-cyan {
+  background: radial-gradient(circle, rgba(0, 240, 255, 0.22) 0%, rgba(0, 240, 255, 0) 68%);
+  animation: heroGlowDriftB 13s ease-in-out infinite;
+}
+
+:root:not(.dark) .hero-orb-violet {
+  background: radial-gradient(circle, rgba(109, 40, 217, 0.14) 0%, rgba(109, 40, 217, 0) 68%);
+}
+
+:root:not(.dark) .hero-orb-cyan {
+  background: radial-gradient(circle, rgba(0, 153, 184, 0.12) 0%, rgba(0, 153, 184, 0) 68%);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

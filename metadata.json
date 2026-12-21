@@ -1,0 +1,6 @@
+{
+  "name": "Nerox_shop",
+  "description": "Next-Gen Tech. Delivered. Futuristic e-commerce platform with real-time catalog management, OTP verification, and analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
