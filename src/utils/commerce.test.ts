@@ -6,6 +6,7 @@ import {
   filterAndSortProducts,
   formatCurrency,
   generateOtpCode,
+  mergeCatalogProducts,
   sanitizeImageUrl,
   sanitizeText,
   validatePromoCode,
@@ -143,3 +144,16 @@ test('formatCurrency formats USD and PKR cleanly', () => {
   assert.equal(formatCurrency(1599, 'USD'), '$1,599');
   assert.equal(formatCurrency(10, 'PKR'), 'Rs 2,780');
 });
+
+test('mergeCatalogProducts keeps baseline items when remote snapshot has only 1 product and overrides matching ids', () => {
+  const remoteOverride: Product = { ...sampleProducts[0], price: 1499, stock: 3 };
+  const remoteCustom: Product = { ...sampleProducts[1], id: 'custom-new', name: 'Custom Gear' };
+  const merged = mergeCatalogProducts(sampleProducts, [remoteOverride, remoteCustom]);
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0].id, 'custom-new');
+  assert.equal(merged[1].id, 'p1');
+  assert.equal(merged[1].price, 1499);
+  assert.equal(merged[1].stock, 3);
+  assert.equal(merged[2].id, 'p2');
+});
+

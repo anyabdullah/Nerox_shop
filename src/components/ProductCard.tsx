@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Box, Heart, ShoppingBag, Star } from 'lucide-react';
+import { Box, Check, Flame, Heart, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types';
 import { calculateDiscountPercent, formatCurrency } from '../utils/commerce';
@@ -22,9 +22,17 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
   } = useStore();
   const cardRef = useRef<HTMLElement>(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+  const [justAdded, setJustAdded] = useState(false);
 
   const isSaved = wishlist.includes(product.id);
   const discount = calculateDiscountPercent(product.price, product.originalPrice);
+  const isLowStock = product.stock > 0 && product.stock <= 5;
+
+  const handleQuickAdd = () => {
+    addToCart(product.id, 1, true);
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 1200);
+  };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const el = cardRef.current;
@@ -103,15 +111,32 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           {/* Subtle gradient vignette */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/35 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent opacity-60 group-hover:opacity-100 transition-opacity duration-300"
           />
+
+          {/* Clean floating discount / urgency badge */}
+          {(discount > 0 || isLowStock) && (
+            <div className="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-1.5">
+              {discount > 0 && (
+                <span className="font-mono-num inline-flex items-center h-6 px-2 rounded-md bg-emerald-500/95 text-[#05100C] text-[10px] font-bold shadow-sm">
+                  -{discount}%
+                </span>
+              )}
+              {isLowStock && (
+                <span className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-black/75 border border-amber-400/50 text-amber-300 text-[10px] font-semibold">
+                  <Flame className="w-3 h-3" />
+                  Only {product.stock}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Quick 3D Inspect button revealed smoothly on hover */}
           <button
             type="button"
             onClick={() => setInspect3DProductId(product.id)}
             aria-label={`Inspect ${product.name} in 3D`}
-            className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-black/70 border border-white/15 text-[11px] font-medium text-white opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 hover:border-[#00F0FF]/60 hover:text-[#00F0FF] cursor-pointer"
+            className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-black/75 border border-white/15 text-[11px] font-medium text-white opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 hover:border-[#00F0FF]/60 hover:text-[#00F0FF] cursor-pointer"
           >
             <Box className="w-3.5 h-3.5" />
             <span>3D View</span>
@@ -121,9 +146,9 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             type="button"
             onClick={() => toggleWishlist(product.id)}
             aria-label={isSaved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
-            className="absolute top-3 right-3 z-20 h-9 w-9 inline-flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition-all duration-200 hover:scale-105 cursor-pointer"
+            className="absolute top-3 right-3 z-20 h-9 w-9 inline-flex items-center justify-center rounded-full bg-black/65 border border-white/10 text-white hover:bg-black/85 hover:scale-110 transition-all duration-200 cursor-pointer"
           >
-            <Heart className={`w-4 h-4 ${isSaved ? 'fill-rose-500 text-rose-500' : 'text-white'}`} />
+            <Heart className={`w-4 h-4 transition-transform duration-200 ${isSaved ? 'fill-rose-500 text-rose-500 scale-110' : 'text-white'}`} />
           </button>
         </div>
 
@@ -173,12 +198,16 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             <button
               type="button"
               disabled={product.stock <= 0}
-              onClick={() => addToCart(product.id, 1, true)}
+              onClick={handleQuickAdd}
               aria-label={`Add ${product.name} to cart`}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[#00F0FF] hover:bg-[#00F0FF]/10 text-xs font-semibold text-[var(--text-primary)] transition-all duration-200 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className={`h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl border text-xs font-semibold transition-all duration-200 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                justAdded
+                  ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-300'
+                  : 'border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[#00F0FF] hover:bg-[#00F0FF]/12 text-[var(--text-primary)]'
+              }`}
             >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>{product.stock > 0 ? 'Add' : 'Sold out'}</span>
+              {justAdded ? <Check className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
+              <span>{product.stock <= 0 ? 'Sold out' : justAdded ? 'Added' : 'Add'}</span>
             </button>
           </div>
         </div>

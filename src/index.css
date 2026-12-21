@@ -133,6 +133,115 @@
   background: radial-gradient(circle, rgba(0, 153, 184, 0.12) 0%, rgba(0, 153, 184, 0) 68%);
 }
 
+/* Precision futuristic studio dot-grid backdrop */
+.hero-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(ellipse 88% 76% at 50% 44%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 88% 76% at 50% 44%, #000 30%, transparent 100%);
+}
+
+:root:not(.dark) .hero-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+}
+
+.hero-orb-indigo {
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.20) 0%, rgba(112, 0, 255, 0.12) 40%, rgba(0, 0, 0, 0) 70%);
+  animation: heroGlowDriftB 15s ease-in-out infinite reverse;
+}
+
+:root:not(.dark) .hero-orb-indigo {
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.11) 0%, rgba(109, 40, 217, 0.06) 45%, rgba(0, 0, 0, 0) 70%);
+}
+
+/* Sweeping subtle horizon glow line */
+@keyframes heroScan {
+  0% { transform: translateX(-100%); opacity: 0; }
+  25% { opacity: 0.65; }
+  75% { opacity: 0.65; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+
+.hero-beam {
+  background: linear-gradient(90deg, transparent 0%, rgba(0, 240, 255, 0.42) 45%, rgba(112, 0, 255, 0.48) 55%, transparent 100%);
+  animation: heroScan 8s ease-in-out infinite;
+}
+
+/* Smooth infinite horizontal marquee tracks for left-right category path */
+@keyframes marqueeLeft {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes marqueeRight {
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.marquee-viewport {
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%);
+}
+
+.marquee-track-left {
+  display: flex;
+  width: max-content;
+  animation: marqueeLeft 32s linear infinite;
+  will-change: transform;
+}
+
+.marquee-track-right {
+  display: flex;
+  width: max-content;
+  animation: marqueeRight 36s linear infinite;
+  will-change: transform;
+}
+
+.marquee-viewport:hover .marquee-track-left,
+.marquee-viewport:hover .marquee-track-right {
+  animation-play-state: paused;
+}
+
+/* Subtle glossy sweep for high-intent CTAs */
+@keyframes ctaShimmer {
+  0% { transform: translateX(-140%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+.cta-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.cta-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.cta-shimmer:hover::after {
+  animation: ctaShimmer 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Ambient pulsing halo inside product detail modal */
+@keyframes modalSpotlightPulse {
+  0%, 100% { opacity: 0.65; transform: scale(1); }
+  50% { opacity: 0.95; transform: scale(1.06); }
+}
+
+.modal-spotlight-glow {
+  animation: modalSpotlightPulse 5.5s ease-in-out infinite;
+}
+
 /* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 8px;

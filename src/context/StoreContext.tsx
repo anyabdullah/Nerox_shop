@@ -11,7 +11,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
+  getDocFromServer,
   limit,
   onSnapshot,
   query,
@@ -20,6 +20,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { INITIAL_ORDERS, INITIAL_PRODUCTS, INITIAL_PROMO_CODES, INITIAL_SETTINGS } from '../data/products';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import type {
@@ -40,6 +41,7 @@ import {
   calculateCartTotals,
   generateOrderId,
   generateOtpCode,
+  mergeCatalogProducts,
   sanitizeImageUrl,
   sanitizeText,
 } from '../utils/commerce';
@@ -98,7 +100,10 @@ function loadInitialState(): PersistedStoreState {
     if (!raw) return DEFAULT_PERSISTED_STATE;
     const parsed = JSON.parse(raw) as Partial<PersistedStoreState>;
     return {
-      products: Array.isArray(parsed.products) && parsed.products.length > 0 ? parsed.products : INITIAL_PRODUCTS,
+      products:
+        Array.isArray(parsed.products) && parsed.products.length > 0
+          ? mergeCatalogProducts(INITIAL_PRODUCTS, parsed.products)
+          : INITIAL_PRODUCTS,
       orders: Array.isArray(parsed.orders) ? parsed.orders : INITIAL_ORDERS,
       promoCodes: Array.isArray(parsed.promoCodes) && parsed.promoCodes.length > 0 ? parsed.promoCodes : INITIAL_PROMO_CODES,
       settings: parsed.settings ? { ...INITIAL_SETTINGS, ...parsed.settings } : INITIAL_SETTINGS,
@@ -131,7 +136,9 @@ interface StoreContextValue {
   authReady: boolean;
   isFirestoreAdmin: boolean;
   cloudSyncStatus: 'synced' | 'guest' | 'offline';
+  lastAuthError: string;
   signInWithGoogle: () => Promise<boolean>;
+  refreshAdminStatus: () => Promise<{ ok: boolean; error?: string }>;
   syncCatalogToFirestore: () => Promise<void>;
   wishlist: string[];
   cart: CartItem[];
@@ -205,6 +212,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isCompareOpen, setCompareOpen] = useState(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'synced' | 'guest' | 'offline'>('guest');
   const [isAdminDocMember, setAdminDocMember] = useState(false);
+  const [lastAuthError, setLastAuthError] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [otpRequest, setOtpRequest] = useState<OtpRequestState | null>(null);
 
@@ -321,14 +329,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Real-time Firestore listener: public catalog (products)
   useEffect(() => {
-    const q = query(collection(db, 'products'), limit(100));
+    const q = query(collection(db, 'products'), limit(200));
     const unsub = onSnapshot(
       q,
       (snapshot) => {
         setCloudSyncStatus('synced');
         if (snapshot.empty) return;
         const remoteProducts = snapshot.docs.map((d) => d.data() as Product);
-        commitState((prev) => ({ ...prev, products: remoteProducts }));
+        commitState((prev) => ({ ...prev, products: mergeCatalogProducts(INITIAL_PRODUCTS, remoteProducts) }));
       },
       (error) => {
         setCloudSyncStatus('offline');
@@ -491,18 +499,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signInWithGoogle = useCallback(async (): Promise<boolean> => {
+    setLastAuthError('');
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       const isOwner = Boolean(cred.user.emailVerified && isAdminEmail(cred.user.email));
       pushToast({
         title: isOwner ? 'Admin access granted' : 'Signed in with Google',
-        description: `Cross-device sync active for ${cred.user.email}.`,
+        description: isOwner
+          ? `Live admin access active for ${cred.user.email}.`
+          : `Signed in as ${cred.user.email}.`,
         variant: 'success',
       });
       return true;
-    } catch {
-      pushToast({ title: 'Google sign-in cancelled', variant: 'warning' });
+    } catch (err) {
+      const code = (err as { code?: string })?.code || 'unknown';
+      const msg =
+        code === 'auth/popup-blocked'
+          ? 'Google sign-in popup was blocked by your browser. Allow popups or open the app in a new tab.'
+          : code === 'auth/unauthorized-domain'
+          ? `This domain is not in Firebase Authorized Domains (${code}).`
+          : code === 'auth/popup-closed-by-user'
+          ? 'Google sign-in popup was closed before finishing.'
+          : `Google sign-in failed (${code}).`;
+      setLastAuthError(msg);
+      pushToast({ title: 'Google sign-in issue', description: msg, variant: 'warning' });
       return false;
+    }
+  }, [pushToast]);
+
+  const refreshAdminStatus = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    const current = auth.currentUser;
+    if (!current) {
+      return { ok: false, error: 'Not signed in yet. Sign in first.' };
+    }
+    try {
+      await current.reload();
+      await current.getIdToken(true);
+      setFirebaseUser(auth.currentUser);
+      const snap = await getDocFromServer(doc(db, 'admins', current.uid));
+      const exists = snap.exists();
+      setAdminDocMember(exists);
+      const granted = Boolean((current.emailVerified && isAdminEmail(current.email)) || exists);
+      if (granted) {
+        setLastAuthError('');
+        pushToast({ title: 'Admin access verified', description: current.email || current.uid, variant: 'success' });
+        return { ok: true };
+      }
+      const errMsg = `Signed in as ${current.email} (UID: ${current.uid}, emailVerified: ${current.emailVerified}), but no document exists at /admins/${current.uid} in database "${firebaseConfig.firestoreDatabaseId}".`;
+      setLastAuthError(errMsg);
+      return { ok: false, error: errMsg };
+    } catch (err) {
+      const code = (err as { code?: string; message?: string })?.code || (err as { message?: string })?.message || 'unknown';
+      const errMsg = `Could not check /admins/${current.uid} (${code}).`;
+      setLastAuthError(errMsg);
+      return { ok: false, error: errMsg };
     }
   }, [pushToast]);
 
@@ -1059,7 +1109,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       theme: prev.theme,
       currency: prev.currency,
     }));
-    pushToast({ title: 'Demo catalog restored', description: 'All 32 products and sample orders reset.', variant: 'success' });
+    pushToast({
+      title: 'Demo catalog restored',
+      description: `All ${INITIAL_PRODUCTS.length} products and sample orders reset.`,
+      variant: 'success',
+    });
   }, [commitState, pushToast]);
 
   const loginAdminWithEmail = useCallback(
@@ -1067,24 +1121,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       email: string,
       password: string
     ): Promise<{ ok: boolean; error?: string }> => {
+      setLastAuthError('');
       const normalized = email.trim().toLowerCase();
       if (!isAdminEmail(normalized)) {
-        return { ok: false, error: 'This email is not authorized for admin access.' };
+        return { ok: false, error: `Only ${ADMIN_EMAILS[0]} is authorized for admin access.` };
       }
       try {
         const cred = await signInWithEmailAndPassword(auth, normalized, password);
+        await cred.user.getIdToken(true);
         let hasAdminDoc = false;
+        let docError = '';
         try {
-          const snap = await getDoc(doc(db, 'admins', cred.user.uid));
+          const snap = await getDocFromServer(doc(db, 'admins', cred.user.uid));
           hasAdminDoc = snap.exists();
-        } catch {
-          hasAdminDoc = false;
+        } catch (err) {
+          docError = (err as { code?: string; message?: string })?.code || (err as { message?: string })?.message || 'read-error';
         }
         if (!cred.user.emailVerified && !hasAdminDoc) {
+          const detail = docError
+            ? `Failed reading /admins/${cred.user.uid}: ${docError}`
+            : `No document found at /admins/${cred.user.uid} in database "${firebaseConfig.firestoreDatabaseId}".`;
+          setLastAuthError(detail);
           return {
             ok: false,
-            error:
-              'This email/password account is not approved yet. Use Continue with Google with your owner email, or add your user UID inside Firestore /admins.',
+            error: detail,
           };
         }
         setAdminDocMember(hasAdminDoc);
@@ -1095,7 +1155,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: formatAuthError(err) };
+        const formatted = formatAuthError(err);
+        const rawCode = (err as { code?: string })?.code;
+        const msg = rawCode ? `${formatted} [${rawCode}]` : formatted;
+        setLastAuthError(msg);
+        return { ok: false, error: msg };
       }
     },
     [pushToast]
@@ -1196,7 +1260,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       authReady,
       isFirestoreAdmin,
       cloudSyncStatus,
+      lastAuthError,
       signInWithGoogle,
+      refreshAdminStatus,
       syncCatalogToFirestore,
       wishlist: state.wishlist,
       cart: state.cart,
@@ -1257,7 +1323,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       authReady,
       isFirestoreAdmin,
       cloudSyncStatus,
+      lastAuthError,
       signInWithGoogle,
+      refreshAdminStatus,
       syncCatalogToFirestore,
       promoInput,
       setCurrency,

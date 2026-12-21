@@ -212,3 +212,33 @@ export function buildCategorySalesData(orders: Order[], products: Product[]): { 
     .sort((a, b) => b.sales - a.sales)
     .slice(0, 6);
 }
+
+/**
+ * Merges baseline catalog products with remote/cached products by `id`.
+ * Remote entries override matching baseline IDs (preserving live stock/price edits),
+ * while baseline items absent remotely stay visible so a partial Firestore collection
+ * never collapses the storefront down to 1–2 items. Any brand-new custom remote
+ * products are prepended ahead of the baseline catalog.
+ */
+export function mergeCatalogProducts(baseProducts: Product[], remoteProducts: Product[]): Product[] {
+  if (!Array.isArray(remoteProducts) || remoteProducts.length === 0) {
+    return baseProducts;
+  }
+  const baseIds = new Set(baseProducts.map((p) => p.id));
+  const remoteMap = new Map<string, Product>();
+  const customAdditions: Product[] = [];
+
+  for (const item of remoteProducts) {
+    if (!item || typeof item.id !== 'string' || !item.id.trim()) continue;
+    if (baseIds.has(item.id)) {
+      remoteMap.set(item.id, item);
+    } else if (!remoteMap.has(item.id)) {
+      remoteMap.set(item.id, item);
+      customAdditions.push(item);
+    }
+  }
+
+  const mergedBase = baseProducts.map((p) => remoteMap.get(p.id) ?? p);
+  return [...customAdditions, ...mergedBase];
+}
+

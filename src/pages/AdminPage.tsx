@@ -101,7 +101,9 @@ export function AdminPage() {
     firebaseUser,
     isFirestoreAdmin,
     cloudSyncStatus,
+    lastAuthError,
     signInWithGoogle,
+    refreshAdminStatus,
     syncCatalogToFirestore,
   } = useStore();
 
@@ -287,6 +289,48 @@ export function AdminPage() {
             Sign in with your authorized owner account to manage products, orders, and live store settings.
           </p>
 
+          {firebaseUser && !isAdminAuthenticated && (
+            <div className="mt-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs space-y-2">
+              <p className="font-semibold text-amber-300">
+                Signed in as {firebaseUser.email || 'Unknown'}, awaiting admin approval
+              </p>
+              <div className="space-y-1 text-[11px] text-[var(--text-secondary)] font-mono-num break-all">
+                <p>UID: <span className="text-[var(--text-primary)] select-all">{firebaseUser.uid}</span></p>
+                <p>Email Verified: <span className="text-[var(--text-primary)]">{String(firebaseUser.emailVerified)}</span></p>
+                <p>DB: <span className="text-[var(--text-primary)]">ai-studio-neroxshop-475b8649-8d25-420a-b70d-74010b3655ac</span></p>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isAuthBusy}
+                  onClick={async () => {
+                    setIsAuthBusy(true);
+                    setLoginError('');
+                    try {
+                      const res = await refreshAdminStatus();
+                      if (!res.ok && res.error) setLoginError(res.error);
+                    } finally {
+                      setIsAuthBusy(false);
+                    }
+                  }}
+                  className="h-8 px-3 rounded-lg bg-[#00F0FF]/15 border border-[#00F0FF]/40 text-[#00F0FF] text-[11px] font-semibold hover:bg-[#00F0FF]/25 cursor-pointer disabled:opacity-50"
+                >
+                  Check Admin Access
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logoutAdmin();
+                    setLoginError('');
+                  }}
+                  className="h-8 px-3 rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] text-[11px] font-semibold hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleAdminLogin} className="mt-6 space-y-4">
             <div>
               <label htmlFor="admin-email" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
@@ -340,9 +384,9 @@ export function AdminPage() {
               <span>Require 6-digit OTP verification step</span>
             </label>
 
-            {loginError && (
-              <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400 font-medium" role="alert">
-                {loginError}
+            {(loginError || lastAuthError) && (
+              <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-400 font-medium break-words" role="alert">
+                {loginError || lastAuthError}
               </p>
             )}
 
@@ -373,10 +417,7 @@ export function AdminPage() {
             disabled={isAuthBusy}
             onClick={async () => {
               setLoginError('');
-              const ok = await signInWithGoogle();
-              if (!ok) {
-                setLoginError('Google sign-in did not complete.');
-              }
+              await signInWithGoogle();
             }}
             className="w-full h-11 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[#00F0FF]/60 inline-flex items-center justify-center gap-2 text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-60"
           >
@@ -959,7 +1000,7 @@ export function AdminPage() {
                 </button>
               </div>
               <p className="text-[11px] text-[var(--text-muted)] mt-3">
-                Restore baseline catalog (32 products across 15 categories, default promo codes):
+                Restore baseline catalog (64 products across 15 categories, default promo codes):
               </p>
               <button
                 type="button"

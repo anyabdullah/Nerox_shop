@@ -3,14 +3,28 @@ import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
+  BatteryCharging,
   Box,
+  Briefcase,
+  Camera,
+  Cpu,
+  Gamepad2,
   GitCompare,
   Headphones,
+  Home,
+  Keyboard,
+  Laptop,
   Lock,
+  Monitor,
+  PcCase,
   RotateCcw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
+  Speaker,
+  Tablet,
+  Watch,
   Zap,
 } from 'lucide-react';
 import { ALL_CATEGORIES } from '../data/products';
@@ -20,6 +34,24 @@ import { filterAndSortProducts, formatCurrency } from '../utils/commerce';
 import { ProductCard } from '../components/ProductCard';
 import { SafeImage } from '../components/SafeImage';
 import { HeroLaptop3D } from '../components/HeroLaptop3D';
+
+const CATEGORY_ICON_MAP: Record<ProductCategory, React.ComponentType<{ className?: string }>> = {
+  Smartphones: Smartphone,
+  'Laptops & Ultrabooks': Laptop,
+  'Gaming PCs & Rigs': PcCase,
+  'Tablets & iPads': Tablet,
+  'Smartwatches & Wearables': Watch,
+  'Wireless Audio & Earbuds': Speaker,
+  'Headphones & Studio Gear': Headphones,
+  'Cameras & Drones': Camera,
+  'Gaming Consoles & Controllers': Gamepad2,
+  'PC Components (GPUs, CPUs, SSDs)': Cpu,
+  'Monitors & Displays': Monitor,
+  'Keyboards & Mice': Keyboard,
+  'Smart Home & IoT': Home,
+  'Chargers, Power Banks & Cables': BatteryCharging,
+  'Tech Accessories & Bags': Briefcase,
+};
 
 const heroContainerVariants = {
   hidden: { opacity: 0 },
@@ -113,12 +145,32 @@ export function HomePage() {
     [products, searchQuery, selectedCategory, selectedBrand, maxPrice, inStockOnly, sortBy]
   );
 
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<ProductCategory, number>();
+    for (const p of products) {
+      counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+    }
+    return counts;
+  }, [products]);
+
+  const topMarqueeCategories = useMemo(() => ALL_CATEGORIES.slice(0, 8), []);
+  const bottomMarqueeCategories = useMemo(() => ALL_CATEGORIES.slice(8), []);
+
   const handleCategoryChange = (cat: ProductCategory | 'All') => {
     setSelectedCategory(cat);
     if (cat === 'All') {
       setSearchParams({});
     } else {
       setSearchParams({ category: cat });
+    }
+  };
+
+  const jumpToCategory = (cat: ProductCategory) => {
+    handleCategoryChange(cat);
+    setShowAllCategories(true);
+    const el = document.getElementById('catalog');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -136,12 +188,15 @@ export function HomePage() {
 
   return (
     <main>
-      {/* HERO SECTION — Studio Flagship 3D Showcase matching reference pic */}
-      <section className="relative overflow-hidden hero-ambient pt-6 sm:pt-10 pb-8 lg:pb-6">
-        {/* Drifting studio backlight halos */}
+      {/* HERO SECTION — Studio Left Category Path + Right Interactive 3D Laptop */}
+      <section className="relative overflow-hidden hero-ambient pt-6 sm:pt-10 pb-8 lg:pb-0">
+        {/* Precision studio grid + drifting aurora halos */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="hero-orb-violet absolute right-[20%] top-[14%] w-[440px] h-[440px] rounded-full" />
-          <div className="hero-orb-cyan absolute right-[2%] top-[10%] w-[380px] h-[380px] rounded-full" />
+          <div className="hero-grid-bg absolute inset-0 opacity-75" />
+          <div className="hero-orb-indigo absolute left-[-6%] top-[6%] w-[460px] h-[460px] rounded-full" />
+          <div className="hero-orb-violet absolute right-[18%] top-[10%] w-[480px] h-[480px] rounded-full" />
+          <div className="hero-orb-cyan absolute right-[-2%] top-[8%] w-[400px] h-[400px] rounded-full" />
+          <div className="hero-beam absolute inset-x-0 bottom-0 h-px" />
         </div>
 
         <div className="relative z-10 mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
@@ -200,7 +255,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => flagship && setSelectedProductId(flagship.id)}
-                  className="btn-nerox-gradient h-12 px-6 rounded-xl inline-flex items-center gap-2 text-sm font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  className="btn-nerox-gradient cta-shimmer h-12 px-6 rounded-xl inline-flex items-center gap-2 text-sm font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>
                     Shop Now · {formatCurrency(flagship?.price ?? 1599, currency)}
@@ -233,6 +288,67 @@ export function HomePage() {
               >
                 Free shipping &amp; 30-day returns. Financing from {formatCurrency(Math.round((flagship?.price ?? 1599) / 24), currency)}/mo.
               </motion.p>
+
+              {/* Animated left-to-right & right-to-left category showcase path */}
+              <motion.div
+                variants={heroItemVariants}
+                className="mt-7 pt-5 border-t border-[var(--border-subtle)]"
+              >
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="text-[11px] font-semibold tracking-wider uppercase text-[var(--text-muted)]">
+                    Explore {ALL_CATEGORIES.length} Categories · {products.length} Products
+                  </span>
+                  <span className="text-[11px] text-[#00F0FF] font-medium whitespace-nowrap">
+                    Click to filter
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="marquee-viewport">
+                    <div className="marquee-track-left gap-2.5 pr-2.5">
+                      {[...topMarqueeCategories, ...topMarqueeCategories].map((cat, idx) => {
+                        const Icon = CATEGORY_ICON_MAP[cat];
+                        const count = categoryCounts.get(cat) ?? 0;
+                        const shortLabel = cat.split(' & ')[0].replace(' (GPUs, CPUs, SSDs)', '');
+                        return (
+                          <button
+                            key={`top-${cat}-${idx}`}
+                            type="button"
+                            onClick={() => jumpToCategory(cat)}
+                            className="group/cat inline-flex items-center gap-2 h-9 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:border-[#00F0FF]/55 hover:bg-[#00F0FF]/10 text-xs font-medium text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <Icon className="w-3.5 h-3.5 text-[#00F0FF] group-hover/cat:scale-110 transition-transform" />
+                            <span>{shortLabel}</span>
+                            <span className="font-mono-num text-[10px] text-[var(--text-muted)]">{count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="marquee-viewport">
+                    <div className="marquee-track-right gap-2.5 pr-2.5">
+                      {[...bottomMarqueeCategories, ...bottomMarqueeCategories].map((cat, idx) => {
+                        const Icon = CATEGORY_ICON_MAP[cat];
+                        const count = categoryCounts.get(cat) ?? 0;
+                        const shortLabel = cat.split(' & ')[0].replace(' (GPUs, CPUs, SSDs)', '');
+                        return (
+                          <button
+                            key={`bot-${cat}-${idx}`}
+                            type="button"
+                            onClick={() => jumpToCategory(cat)}
+                            className="group/cat inline-flex items-center gap-2 h-9 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:border-[#7000FF]/60 hover:bg-[#7000FF]/12 text-xs font-medium text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <Icon className="w-3.5 h-3.5 text-[#A78BFA] group-hover/cat:scale-110 transition-transform" />
+                            <span>{shortLabel}</span>
+                            <span className="font-mono-num text-[10px] text-[var(--text-muted)]">{count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
             </motion.div>
 
             {/* Right Interactive Three.js 3D Laptop on Obsidian Pedestal */}
@@ -240,7 +356,7 @@ export function HomePage() {
               initial={{ opacity: 0, scale: 0.94, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ duration: 0.72, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6 relative flex items-center justify-center -mb-8 lg:-mb-6"
+              className="lg:col-span-6 lg:self-end relative flex items-center justify-center -mb-8 lg:mb-0"
             >
               <HeroLaptop3D
                 theme={theme}
@@ -374,7 +490,7 @@ export function HomePage() {
               Explore Hardware
             </h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              {filteredProducts.length} of {products.length} products across 15 categories
+              {filteredProducts.length} of {products.length} products across {ALL_CATEGORIES.length} categories
             </p>
           </div>
 

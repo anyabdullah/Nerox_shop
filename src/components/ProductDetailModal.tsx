@@ -2,14 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowRight,
   Box,
   Check,
+  Flame,
   GitCompare,
   Heart,
   Minus,
   Plus,
+  ShieldCheck,
   ShoppingBag,
   Star,
+  Truck,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
@@ -60,26 +64,73 @@ export function ProductDetailModal() {
           onClick={() => setSelectedProductId(null)}
         >
           <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            initial={{ opacity: 0, y: 24, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.97 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, y: 16, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-labelledby="pdp-title"
-            className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl"
+            className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.8),0_0_60px_-24px_rgba(0,240,255,0.28)]"
           >
             <div className="grid grid-cols-1 lg:grid-cols-12">
-              {/* Left Gallery */}
-              <div className="lg:col-span-6 p-6 sm:p-8 bg-[var(--bg-surface-elevated)]/60 flex flex-col justify-between gap-4">
-                <div className="relative rounded-2xl overflow-hidden bg-[#0A0C12] aspect-[4/3]">
+              {/* Left Gallery with Ambient Studio Spotlight */}
+              <div className="relative overflow-hidden lg:col-span-6 p-6 sm:p-8 bg-[var(--bg-surface-elevated)]/65 flex flex-col justify-center gap-5">
+                <div
+                  aria-hidden="true"
+                  className="modal-spotlight-glow pointer-events-none absolute -top-12 -left-12 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(112,0,255,0.28),transparent_70%)]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="modal-spotlight-glow pointer-events-none absolute -bottom-12 -right-12 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(0,240,255,0.22),transparent_70%)]"
+                />
+
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                  className="group relative rounded-2xl overflow-hidden bg-[#0A0C12] aspect-[4/3] border border-white/10 shadow-[0_18px_48px_-16px_rgba(0,0,0,0.7)]"
+                >
                   <SafeImage
                     src={product.image}
                     alt={product.name}
                     fallbackTitle={product.name}
-                    className="w-full h-full object-cover"
+                    priority
+                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-108"
                   />
+                  {discount > 0 && (
+                    <span className="font-mono-num absolute top-3 left-3 inline-flex items-center h-7 px-2.5 rounded-lg bg-emerald-500 text-[#04100C] text-xs font-bold shadow-md">
+                      Save {discount}%
+                    </span>
+                  )}
+                  {product.badge && (
+                    <span className="absolute bottom-3 left-3 inline-flex items-center h-6 px-2.5 rounded-md bg-black/75 border border-white/15 text-[11px] font-semibold text-[#00F0FF]">
+                      {product.badge}
+                    </span>
+                  )}
+                </motion.div>
+
+                {/* Compact hardware assurance highlights */}
+                <div className="relative z-10 grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 p-3">
+                    <div className="flex items-center gap-1.5 text-[var(--text-primary)] font-semibold">
+                      <Truck className="w-3.5 h-3.5 text-[#00F0FF]" />
+                      <span>Same-Day Dispatch</span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      Insured DHL / FedEx / TCS tracking
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 p-3">
+                    <div className="flex items-center gap-1.5 text-[var(--text-primary)] font-semibold">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Verified Genuine</span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      Factory sealed · 2-year coverage
+                    </p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <button
@@ -163,6 +214,27 @@ export function ProductDetailModal() {
                   {product.description}
                 </p>
 
+                {/* Low-stock animated urgency meter */}
+                {product.stock > 0 && product.stock <= 10 && (
+                  <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/8 px-3.5 py-2.5">
+                    <div className="flex items-center justify-between text-xs font-medium text-amber-400">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Flame className="w-3.5 h-3.5 animate-pulse" />
+                        High demand — only {product.stock} left in stock
+                      </span>
+                      <span className="font-mono-num text-[11px] opacity-80">Selling fast</span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${Math.max(12, Math.min(100, (product.stock / 12) * 100))}%` }}
+                        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                        className="h-full rounded-full bg-gradient-to-r from-amber-400 to-rose-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {/* Quantity & Primary Actions */}
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   <div className="inline-flex items-center h-11 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]">
@@ -194,7 +266,7 @@ export function ProductDetailModal() {
                       addToCart(product.id, qty, true);
                       setSelectedProductId(null);
                     }}
-                    className="btn-nerox-gradient flex-1 min-w-[160px] h-11 inline-flex items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white cursor-pointer disabled:opacity-40"
+                    className="btn-nerox-gradient cta-shimmer flex-1 min-w-[160px] h-11 inline-flex items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white cursor-pointer disabled:opacity-40"
                   >
                     <ShoppingBag className="w-4 h-4" />
                     Add to Cart
@@ -222,9 +294,10 @@ export function ProductDetailModal() {
                       setSelectedProductId(null);
                       navigate('/checkout');
                     }}
-                    className="mt-3 w-full h-11 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]/60 hover:border-[#00F0FF] text-sm font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+                    className="group/buy mt-3 w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]/65 hover:border-[#00F0FF] hover:bg-[#00F0FF]/10 text-sm font-semibold text-[var(--text-primary)] transition-all cursor-pointer"
                   >
-                    Buy Now · Express Checkout
+                    <span>Buy Now · Express Checkout</span>
+                    <ArrowRight className="w-4 h-4 text-[#00F0FF] transition-transform group-hover/buy:translate-x-1" />
                   </button>
                 )}
 
@@ -234,19 +307,29 @@ export function ProductDetailModal() {
                     Technical Specifications
                   </h3>
                   <dl className="divide-y divide-[var(--border-subtle)]">
-                    {product.specs.map((spec) => (
-                      <div key={spec.label} className="py-2.5 flex items-center justify-between gap-4 text-xs">
+                    {product.specs.map((spec, idx) => (
+                      <motion.div
+                        key={spec.label}
+                        initial={{ opacity: 0, x: -8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.08 + idx * 0.04, duration: 0.28 }}
+                        className="py-2.5 flex items-center justify-between gap-4 text-xs"
+                      >
                         <dt className="text-[var(--text-secondary)]">{spec.label}</dt>
                         <dd className="text-[var(--text-primary)] font-medium text-right">{spec.value}</dd>
-                      </div>
+                      </motion.div>
                     ))}
                   </dl>
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-4 text-xs text-[var(--text-muted)]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
                     2-Year Warranty
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-[#00F0FF]" />
+                    Free Express Delivery
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-emerald-500" />
