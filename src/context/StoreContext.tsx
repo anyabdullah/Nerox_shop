@@ -1589,7 +1589,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       // Send real 6-digit verification email immediately via backend (Resend transactional)
       try {
-        const resp = await fetch('/api/auth/send-otp', {
+        const resp = await fetch('/.netlify/functions/send-otp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: cleanDest, purpose: safeTitle }),
@@ -1693,7 +1693,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setOtpRequest((prev) => (prev ? { ...prev, isVerifying: true } : null));
 
       try {
-        const resp = await fetch('/api/auth/verify-otp', {
+        const resp = await fetch('/.netlify/functions/verify-otp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
