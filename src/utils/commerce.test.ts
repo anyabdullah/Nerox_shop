@@ -35,7 +35,7 @@ const sampleProducts: Product[] = [
     id: 'p2',
     name: 'Pulse Buds Pro',
     brand: 'Pulse',
-    category: 'Wireless Audio & Earbuds',
+    category: 'Audio & Headphones',
     price: 200,
     originalPrice: 200,
     stock: 0,

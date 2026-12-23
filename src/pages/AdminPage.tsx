@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { collection, getDocs, limit, query } from 'firebase/firestore';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -22,6 +23,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Mail,
   MapPin,
   Minus,
   Package,
@@ -33,15 +35,47 @@ import {
   Shield,
   ShoppingCart,
   Trash2,
+  Truck,
+  Users,
   X,
 } from 'lucide-react';
-import { ALL_CATEGORIES, REVENUE_SERIES_30D, REVENUE_SERIES_7D } from '../data/products';
+import { ALL_CATEGORIES, REVENUE_SERIES_30D, REVENUE_SERIES_7D, SHOWCASE_MEDIA } from '../data/products';
 import { useStore } from '../context/StoreContext';
+import { db } from '../firebase';
 import type { OrderStatus, Product, ProductCategory } from '../types';
 import { buildCategorySalesData, formatCurrency, formatCurrencyExact } from '../utils/commerce';
 import { SafeImage } from '../components/SafeImage';
 
-type AdminTab = 'overview' | 'products' | 'orders' | 'settings';
+type AdminTab = 'overview' | 'products' | 'orders' | 'users' | 'settings';
+
+const COURIER_OPTIONS = [
+  'DHL Express',
+  'FedEx Priority',
+  'UPS Worldwide',
+  'TCS Express',
+  'Leopards Courier',
+  'Local Rider',
+];
+
+interface AdminUserRow {
+  id: string;
+  name?: string;
+  username?: string;
+  email?: string;
+  phone?: string;
+  city?: string;
+  createdAt?: string;
+}
+
+interface AdminMailRow {
+  id: string;
+  to?: string;
+  type?: string;
+  status?: string;
+  orderId?: string;
+  subject?: string;
+  createdAt?: string;
+}
 
 const ORDER_STATUSES: OrderStatus[] = ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
 
@@ -53,6 +87,7 @@ interface ProductFormState {
   originalPrice: string;
   stock: string;
   image: string;
+  videoUrl: string;
   badge: string;
   description: string;
   isFeatured: boolean;
@@ -67,7 +102,8 @@ const EMPTY_FORM: ProductFormState = {
   price: '999',
   originalPrice: '1199',
   stock: '12',
-  image: 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=800&q=80',
+  image: SHOWCASE_MEDIA.laptop,
+  videoUrl: '',
   badge: 'New Arrival',
   description: '',
   isFeatured: false,
@@ -91,6 +127,7 @@ export function AdminPage() {
     adjustStock,
     deleteProduct,
     updateOrderStatus,
+    updateOrderTracking,
     addPromoCode,
     deletePromoCode,
     togglePromoCode,
@@ -110,8 +147,8 @@ export function AdminPage() {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [range, setRange] = useState<'7d' | '30d'>('7d');
 
-  // Admin Login state (real Firebase Auth — no hardcoded credentials)
-  const [adminEmail, setAdminEmail] = useState('abdullahh73838@gmail.com');
+  // Admin Login state (real Firebase Auth — no hardcoded or pre-filled credentials)
+  const [adminEmail, setAdminEmail] = useState('');
   const [adminPass, setAdminPass] = useState('');
   const [useOtpGate, setUseOtpGate] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -130,6 +167,70 @@ export function AdminPage() {
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoPct, setNewPromoPct] = useState('15');
   const [isSyncingCatalog, setIsSyncingCatalog] = useState(false);
+
+  // Order tracking drafts keyed by orderId
+  const [trackingDrafts, setTrackingDrafts] = useState<
+    Record<string, { status: OrderStatus; courier: string; trackingNumber: string; trackingNote: string }>
+  >({});
+
+  // Admin Users & Mail directory (read-only, bounded)
+  const [dirUsers, setDirUsers] = useState<AdminUserRow[]>([]);
+  const [dirMail, setDirMail] = useState<AdminMailRow[]>([]);
+  const [isLoadingDir, setIsLoadingDir] = useState(false);
+  const [dirError, setDirError] = useState('');
+
+  const loadDirectory = useCallback(async () => {
+    if (!isFirestoreAdmin) return;
+    setIsLoadingDir(true);
+    setDirError('');
+    try {
+      const [usersSnap, mailSnap] = await Promise.all([
+        getDocs(query(collection(db, 'users'), limit(50))),
+        getDocs(query(collection(db, 'mail'), limit(50))),
+      ]);
+      const usersList: AdminUserRow[] = usersSnap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          name: typeof data.name === 'string' ? data.name : '',
+          username: typeof data.username === 'string' ? data.username : '',
+          email: typeof data.email === 'string' ? data.email : '',
+          phone: typeof data.phone === 'string' ? data.phone : '',
+          city: typeof data.city === 'string' ? data.city : '',
+          createdAt: typeof data.createdAt === 'string' ? data.createdAt : '',
+        };
+      });
+      usersList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+      const mailList: AdminMailRow[] = mailSnap.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const msg = (data.message ?? {}) as Record<string, unknown>;
+        return {
+          id: d.id,
+          to: typeof data.to === 'string' ? data.to : '',
+          type: typeof data.type === 'string' ? data.type : '',
+          status: typeof data.status === 'string' ? data.status : '',
+          orderId: typeof data.orderId === 'string' ? data.orderId : '',
+          subject: typeof msg.subject === 'string' ? msg.subject : '',
+          createdAt: typeof data.createdAt === 'string' ? data.createdAt : '',
+        };
+      });
+      mailList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+      setDirUsers(usersList);
+      setDirMail(mailList);
+    } catch (err) {
+      setDirError(err instanceof Error ? err.message : 'Unable to load directory from Firestore.');
+    } finally {
+      setIsLoadingDir(false);
+    }
+  }, [isFirestoreAdmin]);
+
+  useEffect(() => {
+    if (tab === 'users' && isFirestoreAdmin) {
+      void loadDirectory();
+    }
+  }, [tab, isFirestoreAdmin, loadDirectory]);
 
   const handleSyncCatalog = async () => {
     setIsSyncingCatalog(true);
@@ -227,6 +328,7 @@ export function AdminPage() {
       originalPrice: String(product.originalPrice),
       stock: String(product.stock),
       image: product.image,
+      videoUrl: product.videoUrl || '',
       badge: product.badge,
       description: product.description,
       isFeatured: product.isFeatured,
@@ -260,6 +362,7 @@ export function AdminPage() {
       originalPrice: Math.max(Number(formState.originalPrice) || 0, Number(formState.price) || 1),
       stock: Math.max(0, Math.floor(Number(formState.stock) || 0)),
       image: formState.image,
+      ...(formState.videoUrl.trim() ? { videoUrl: formState.videoUrl.trim() } : { videoUrl: '' }),
       badge: formState.badge,
       description: formState.description || 'Flagship precision hardware available at Nerox_shop.',
       isFeatured: formState.isFeatured,
@@ -343,7 +446,7 @@ export function AdminPage() {
                 autoComplete="email"
                 value={adminEmail}
                 onChange={(e) => setAdminEmail(e.target.value)}
-                placeholder="abdullahh73838@gmail.com"
+                placeholder="Enter authorized admin email"
                 className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#00F0FF]"
               />
             </div>
@@ -501,6 +604,7 @@ export function AdminPage() {
             { id: 'overview', label: 'Overview', icon: BarChart3 },
             { id: 'products', label: `Products (${products.length})`, icon: Package },
             { id: 'orders', label: `Orders (${orders.length})`, icon: ShoppingCart },
+            { id: 'users', label: 'Users & Mail', icon: Users },
             { id: 'settings', label: 'Settings & Security', icon: Settings },
           ] as const
         ).map((item) => {
@@ -787,63 +891,271 @@ export function AdminPage() {
       {tab === 'orders' && (
         <div className="mt-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left border-collapse text-xs">
+            <table className="w-full min-w-[980px] text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
                   <th className="py-3.5 px-4 font-semibold">Order ID</th>
                   <th className="py-3.5 px-4 font-semibold">Customer</th>
                   <th className="py-3.5 px-4 font-semibold">Items</th>
                   <th className="py-3.5 px-4 font-semibold text-right">Total</th>
-                  <th className="py-3.5 px-4 font-semibold">Date</th>
                   <th className="py-3.5 px-4 font-semibold">Status</th>
+                  <th className="py-3.5 px-4 font-semibold">Courier &amp; Tracking</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {orders.map((order) => (
-                  <tr key={order.id} className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02]">
-                    <td className="py-3.5 px-4 font-mono-num font-bold text-[var(--text-primary)]">{order.id}</td>
-                    <td className="py-3.5 px-4">
-                      <p className="font-semibold text-[var(--text-primary)]">{order.shippingDetails.fullName}</p>
-                      <p className="text-[var(--text-muted)]">{order.userEmail}</p>
-                      {typeof order.shippingDetails.deliveryLat === 'number' &&
-                        typeof order.shippingDetails.deliveryLng === 'number' && (
-                          <a
-                            href={`https://www.google.com/maps?q=${order.shippingDetails.deliveryLat},${order.shippingDetails.deliveryLng}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#00F0FF] hover:underline"
-                          >
-                            <MapPin className="w-3 h-3" />
-                            <span>View Map Pin</span>
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </a>
-                        )}
-                    </td>
-                    <td className="py-3.5 px-4 text-[var(--text-secondary)] max-w-[260px]">
-                      {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[var(--text-primary)]">
-                      {formatCurrencyExact(order.total, currency)}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono-num text-[var(--text-secondary)]">
-                      {new Date(order.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <select
-                        value={order.status}
-                        aria-label={`Order status for ${order.id}`}
-                        onChange={(e) => updateOrderStatus(order.id, e.target.value as OrderStatus)}
-                        className="h-8 px-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:border-[#00F0FF] cursor-pointer"
-                      >
-                        {ORDER_STATUSES.map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </select>
+                {orders.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 px-4 text-center text-[var(--text-muted)]">
+                      No orders placed yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  orders.map((order) => {
+                    const draft = trackingDrafts[order.id] ?? {
+                      status: order.status,
+                      courier: order.courier || '',
+                      trackingNumber: order.trackingNumber || '',
+                      trackingNote: order.trackingNote || '',
+                    };
+                    const setDraft = (patch: Partial<typeof draft>) =>
+                      setTrackingDrafts((prev) => ({
+                        ...prev,
+                        [order.id]: { ...draft, ...patch },
+                      }));
+                    return (
+                      <tr key={order.id} className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02] align-top">
+                        <td className="py-3.5 px-4">
+                          <p className="font-mono-num font-bold text-[var(--text-primary)]">{order.id}</p>
+                          <p className="mt-1 font-mono-num text-[11px] text-[var(--text-muted)]">
+                            {new Date(order.createdAt).toLocaleDateString()}
+                          </p>
+                          <Link
+                            to={`/track?id=${encodeURIComponent(order.id)}`}
+                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#00F0FF] hover:underline"
+                          >
+                            <Truck className="w-3 h-3" />
+                            <span>Live Track</span>
+                          </Link>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <p className="font-semibold text-[var(--text-primary)]">{order.shippingDetails.fullName}</p>
+                          <p className="text-[var(--text-muted)]">{order.userEmail}</p>
+                          {typeof order.shippingDetails.deliveryLat === 'number' &&
+                            typeof order.shippingDetails.deliveryLng === 'number' && (
+                              <a
+                                href={`https://www.google.com/maps?q=${order.shippingDetails.deliveryLat},${order.shippingDetails.deliveryLng}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#00F0FF] hover:underline"
+                              >
+                                <MapPin className="w-3 h-3" />
+                                <span>View Map Pin</span>
+                                <ExternalLink className="w-2.5 h-2.5" />
+                              </a>
+                            )}
+                        </td>
+                        <td className="py-3.5 px-4 text-[var(--text-secondary)] max-w-[220px]">
+                          {order.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[var(--text-primary)]">
+                          {formatCurrencyExact(order.total, currency)}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <select
+                            value={draft.status}
+                            aria-label={`Order status for ${order.id}`}
+                            onChange={(e) => {
+                              const nextStatus = e.target.value as OrderStatus;
+                              setDraft({ status: nextStatus });
+                              updateOrderStatus(order.id, nextStatus);
+                            }}
+                            className="h-8 px-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:border-[#00F0FF] cursor-pointer"
+                          >
+                            {ORDER_STATUSES.map((st) => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="py-3.5 px-4 min-w-[270px]">
+                          <div className="space-y-1.5">
+                            <div className="flex gap-1.5">
+                              <select
+                                value={draft.courier}
+                                aria-label={`Courier for ${order.id}`}
+                                onChange={(e) => setDraft({ courier: e.target.value })}
+                                className="h-8 px-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[11px] text-[var(--text-primary)] focus:outline-none focus:border-[#00F0FF]"
+                              >
+                                <option value="">Select courier</option>
+                                {COURIER_OPTIONS.map((c) => (
+                                  <option key={c} value={c}>{c}</option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                value={draft.trackingNumber}
+                                placeholder="Tracking #"
+                                aria-label={`Tracking number for ${order.id}`}
+                                onChange={(e) => setDraft({ trackingNumber: e.target.value })}
+                                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[11px] font-mono-num text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#00F0FF]"
+                              />
+                            </div>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={draft.trackingNote}
+                                placeholder="Dispatch note (optional)"
+                                aria-label={`Tracking note for ${order.id}`}
+                                onChange={(e) => setDraft({ trackingNote: e.target.value })}
+                                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#00F0FF]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateOrderTracking(order.id, {
+                                    status: draft.status,
+                                    courier: draft.courier,
+                                    trackingNumber: draft.trackingNumber,
+                                    trackingNote: draft.trackingNote,
+                                  })
+                                }
+                                className="h-8 px-3 rounded-lg bg-[#00F0FF]/15 border border-[#00F0FF]/40 text-[11px] font-semibold text-[#00F0FF] hover:bg-[#00F0FF]/25 cursor-pointer shrink-0"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: USERS & MAIL DIRECTORY */}
+      {tab === 'users' && (
+        <div className="mt-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[var(--text-primary)]">Registered Customers &amp; Email Queue</h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Read-only snapshot (latest 50 each) from Firestore collections <span className="font-mono-num">users</span> and <span className="font-mono-num">mail</span>. Passwords remain managed exclusively by Firebase Auth.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!isFirestoreAdmin || isLoadingDir}
+              onClick={() => void loadDirectory()}
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--text-primary)] hover:border-[#00F0FF] cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0"
+            >
+              {isLoadingDir ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+              Refresh
+            </button>
+          </div>
+
+          {!isFirestoreAdmin && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-300">
+              Connect your verified Google Admin account using the button above to read customer accounts and queued transactional emails.
+            </div>
+          )}
+
+          {dirError && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-300">
+              {dirError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#00F0FF]" />
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">Customers ({dirUsers.length})</h3>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[440px] text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+                      <th className="py-3 px-4 font-semibold">Name / Username</th>
+                      <th className="py-3 px-4 font-semibold">Email</th>
+                      <th className="py-3 px-4 font-semibold">City</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {dirUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="py-8 px-4 text-center text-[var(--text-muted)]">
+                          {isLoadingDir ? 'Loading customers...' : 'No customer profiles found.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      dirUsers.map((u) => (
+                        <tr key={u.id}>
+                          <td className="py-3 px-4">
+                            <p className="font-semibold text-[var(--text-primary)]">{u.name || 'Customer'}</p>
+                            {u.username && <p className="text-[11px] text-[var(--text-muted)] font-mono-num">@{u.username}</p>}
+                          </td>
+                          <td className="py-3 px-4 text-[var(--text-secondary)]">{u.email || '—'}</td>
+                          <td className="py-3 px-4 text-[var(--text-muted)]">{u.city || '—'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-[#A78BFA]" />
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">Queued Emails ({dirMail.length})</h3>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[460px] text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+                      <th className="py-3 px-4 font-semibold">Recipient</th>
+                      <th className="py-3 px-4 font-semibold">Subject</th>
+                      <th className="py-3 px-4 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {dirMail.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="py-8 px-4 text-center text-[var(--text-muted)]">
+                          {isLoadingDir ? 'Loading mail queue...' : 'No queued emails found.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      dirMail.map((m) => (
+                        <tr key={m.id}>
+                          <td className="py-3 px-4">
+                            <p className="font-medium text-[var(--text-primary)]">{m.to || '—'}</p>
+                            <p className="text-[11px] text-[var(--text-muted)] font-mono-num">
+                              {m.type || 'email'}{m.orderId ? ` · ${m.orderId}` : ''}
+                            </p>
+                          </td>
+                          <td className="py-3 px-4 text-[var(--text-secondary)] max-w-[210px] truncate">
+                            {m.subject || '—'}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="font-mono-num text-[11px] font-semibold text-emerald-400">
+                              {m.status || 'queued'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1000,7 +1312,7 @@ export function AdminPage() {
                 </button>
               </div>
               <p className="text-[11px] text-[var(--text-muted)] mt-3">
-                Restore baseline catalog (64 products across 15 categories, default promo codes):
+                Restore baseline catalog (55 products across 10 categories, default promo codes):
               </p>
               <button
                 type="button"
@@ -1114,10 +1426,22 @@ export function AdminPage() {
               <div className="sm:col-span-2">
                 <label className="block text-[var(--text-secondary)] mb-1">Image URL</label>
                 <input
-                  type="url"
+                  type="text"
                   value={formState.image}
                   onChange={(e) => setFormState((s) => ({ ...s, image: e.target.value }))}
                   className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[var(--text-secondary)] mb-1">
+                  Product Video Ad URL <span className="text-[var(--text-muted)]">(optional MP4/WebM — auto 12s reel used if blank)</span>
+                </label>
+                <input
+                  type="url"
+                  value={formState.videoUrl}
+                  placeholder="https://example.com/product-ad.mp4"
+                  onChange={(e) => setFormState((s) => ({ ...s, videoUrl: e.target.value }))}
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                 />
               </div>
               <div className="sm:col-span-2">

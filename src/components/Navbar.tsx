@@ -11,10 +11,10 @@ import {
   Sun,
   User,
   X,
-  Zap,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { CurrencyCode } from '../types';
+import { LiveViewersBadge } from './LiveViewersBadge';
 
 export function Navbar() {
   const {
@@ -35,8 +35,8 @@ export function Navbar() {
   const navLinks = [
     { label: 'Store', to: '/' },
     { label: 'Laptops', to: '/?category=Laptops%20%26%20Ultrabooks#catalog' },
-    { label: 'Audio', to: '/?category=Headphones%20%26%20Studio%20Gear#catalog' },
-    { label: 'Studio', to: '/?category=Monitors%20%26%20Displays#catalog' },
+    { label: 'Audio', to: '/?category=Audio%20%26%20Headphones#catalog' },
+    { label: 'Track', to: '/track' },
     { label: 'Admin', to: '/admin' },
   ];
 
@@ -57,38 +57,51 @@ export function Navbar() {
   const isAdmin = location.pathname.startsWith('/admin');
 
   return (
-    <header className="sticky top-0 z-50 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 pointer-events-none">
-      <div className="mx-auto max-w-[1320px] pointer-events-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-glass)] backdrop-blur-xl shadow-[0_12px_40px_-20px_rgba(0,0,0,0.65)] px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-50 px-2.5 sm:px-6 lg:px-8 pt-2.5 sm:pt-4 pointer-events-none">
+      <div className="mx-auto max-w-[1320px] pointer-events-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-glass)] backdrop-blur-xl shadow-[0_12px_40px_-20px_rgba(0,0,0,0.65)] px-3 sm:px-6 h-14 sm:h-15 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Brand + Nav Links */}
-        <div className="flex items-center gap-7 lg:gap-9 min-w-0">
+        <div className="flex items-center gap-4 lg:gap-9 min-w-0 shrink-0">
           <Link
             to="/"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="flex items-center gap-2 shrink-0 whitespace-nowrap focus:outline-none"
+            className="flex items-center gap-2 shrink-0 whitespace-nowrap focus:outline-none group"
           >
-            <Zap className="w-5 h-5 text-[#7000FF] fill-[#7000FF]/20 shrink-0" />
-            <span className="font-display text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
-              NEROX<span className="text-[#00F0FF]">_shop</span>
+            <span
+              aria-hidden="true"
+              className="w-5 h-5 rounded-[6px] bg-[var(--text-primary)] text-[var(--bg-canvas)] flex items-center justify-center font-display text-[11px] font-black tracking-tighter transition-transform duration-200 group-hover:scale-105"
+            >
+              N
+            </span>
+            <span className="font-display text-[15px] sm:text-[17px] font-bold tracking-[-0.03em] text-[var(--text-primary)]">
+              Nerox<span className="font-medium text-[var(--text-secondary)]">_shop</span>
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6" aria-label="Primary navigation">
+          <nav className="hidden md:flex items-center gap-7" aria-label="Primary navigation">
             {navLinks.map((item) => {
               const active =
                 (item.to === '/admin' && isAdmin) ||
+                (item.to === '/track' && location.pathname.startsWith('/track')) ||
                 (item.to === '/' && location.pathname === '/' && !location.search);
               return (
                 <button
                   key={item.label}
                   type="button"
                   onClick={() => handleNavClick(item.to)}
-                  className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {item.label}
+                  {active && (
+                    <motion.span
+                      layoutId="navActiveUnderline"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="absolute inset-x-0 -bottom-0.5 h-[1.5px] rounded-full bg-[var(--text-primary)]"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -96,7 +109,8 @@ export function Navbar() {
         </div>
 
         {/* Right: Utilities & Sign In */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-2.5 shrink-0">
+          <LiveViewersBadge />
           <label className="sr-only" htmlFor="currency-select">
             Select currency
           </label>
@@ -116,7 +130,7 @@ export function Navbar() {
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="h-8 w-8 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -139,11 +153,11 @@ export function Navbar() {
             type="button"
             onClick={() => setCartOpen(true)}
             aria-label={`Open shopping cart (${cartCount} items)`}
-            className="relative h-9 w-9 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="relative h-8 w-8 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
           >
             <ShoppingCart className="w-4 h-4" />
             {cartCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#00F0FF] px-1 text-[10px] font-bold text-[#050508] tabular-nums">
+              <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--text-primary)] px-1 text-[10px] font-bold text-[var(--bg-canvas)] tabular-nums">
                 {cartCount}
               </span>
             )}
@@ -153,7 +167,7 @@ export function Navbar() {
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Search products"
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="h-8 w-8 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
           >
             <Search className="w-4 h-4" />
           </button>
@@ -165,8 +179,8 @@ export function Navbar() {
           >
             {user.isAuthenticated ? (
               <>
-                <User className="w-3.5 h-3.5 text-[#00F0FF]" />
-                <span>{user.name.split(' ')[0]}</span>
+                <User className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
+                <span>{user.username ? `@${user.username}` : user.name.split(' ')[0]}</span>
               </>
             ) : (
               <span>Sign In</span>
@@ -177,7 +191,7 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="md:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="md:hidden h-8 w-8 inline-flex items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -225,7 +239,9 @@ export function Navbar() {
                 className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-[#00F0FF] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
               >
                 <User className="w-4 h-4" />
-                {user.isAuthenticated ? `Account (${user.name})` : 'Sign In / Orders'}
+                {user.isAuthenticated
+                  ? `Account (${user.username ? `@${user.username}` : user.name})`
+                  : 'Sign In / Orders'}
               </button>
               <button
                 type="button"

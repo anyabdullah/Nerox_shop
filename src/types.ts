@@ -1,21 +1,16 @@
 export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'PKR';
 
 export type ProductCategory =
-  | 'Smartphones'
   | 'Laptops & Ultrabooks'
-  | 'Gaming PCs & Rigs'
-  | 'Tablets & iPads'
+  | 'Gaming PCs & Workstations'
+  | 'Smartphones & Foldables'
+  | 'Tablets & E-Readers'
   | 'Smartwatches & Wearables'
-  | 'Wireless Audio & Earbuds'
-  | 'Headphones & Studio Gear'
-  | 'Cameras & Drones'
-  | 'Gaming Consoles & Controllers'
-  | 'PC Components (GPUs, CPUs, SSDs)'
-  | 'Monitors & Displays'
-  | 'Keyboards & Mice'
-  | 'Smart Home & IoT'
-  | 'Chargers, Power Banks & Cables'
-  | 'Tech Accessories & Bags';
+  | 'Gaming Consoles & Handhelds'
+  | 'PC Components (GPUs, CPUs & Storage)'
+  | 'Audio & Headphones'
+  | 'Keyboards, Mice & Monitors'
+  | 'Accessories, Power & Smart Gear';
 
 export interface ProductSpec {
   label: string;
@@ -38,6 +33,7 @@ export interface Product {
   isFeatured: boolean;
   isNew: boolean;
   badge: string;
+  videoUrl?: string;
 }
 
 export interface CartItem {
@@ -79,18 +75,36 @@ export interface Order {
   total: number;
   promoCode?: string;
   status: OrderStatus;
+  courier?: string;
+  trackingNumber?: string;
+  trackingNote?: string;
   shippingDetails: ShippingDetails;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface UserProfile {
   name: string;
+  username?: string;
   email: string;
   phone: string;
   address: string;
   city: string;
   postalCode: string;
   isAuthenticated: boolean;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  userId: string;
+  userName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  verifiedPurchase: boolean;
+  helpfulCount: number;
+  createdAt: string;
 }
 
 export interface PromoCode {
@@ -112,7 +126,6 @@ export interface ToastMessage {
   title: string;
   description?: string;
   variant: 'info' | 'success' | 'warning' | 'error' | 'otp';
-  otpCode?: string;
 }
 
 export type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'rating' | 'newest';

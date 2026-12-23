@@ -2,6 +2,19 @@
   command = "npm run build"
   publish = "dist"
 
+[functions]
+  directory = "netlify/functions"
+
+[[redirects]]
+  from = "/api/auth/send-otp"
+  to = "/.netlify/functions/send-otp"
+  status = 200
+
+[[redirects]]
+  from = "/api/auth/verify-otp"
+  to = "/.netlify/functions/verify-otp"
+  status = 200
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

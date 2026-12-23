@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Cloud, CreditCard, ExternalLink, Lock, MapPin, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Cloud, CreditCard, ExternalLink, Lock, Mail, MapPin, ShieldCheck, Truck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Order, ShippingDetails } from '../types';
 import { calculateCartTotals, formatCurrencyExact } from '../utils/commerce';
@@ -117,6 +117,15 @@ export function CheckoutPage() {
             <span className="font-mono-num font-bold text-[#00F0FF]">{confirmedOrder.id}</span>
             {' '}· Preparing shipment to {confirmedOrder.shippingDetails.city}
           </p>
+          <p className="mt-3 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3.5 py-2">
+            <Mail className="w-3.5 h-3.5 text-[#00F0FF] shrink-0" />
+            <span>
+              Your order summary and tracking ID are saved for{' '}
+              <span className="font-semibold text-[var(--text-primary)]">
+                {confirmedOrder.shippingDetails.email}
+              </span>
+            </span>
+          </p>
           {typeof confirmedOrder.shippingDetails.deliveryLat === 'number' &&
             typeof confirmedOrder.shippingDetails.deliveryLng === 'number' && (
               <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-400">
@@ -154,10 +163,10 @@ export function CheckoutPage() {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => navigate('/account')}
+              onClick={() => navigate(`/track?id=${encodeURIComponent(confirmedOrder.id)}`)}
               className="btn-nerox-gradient h-11 px-6 rounded-xl text-sm font-semibold text-white cursor-pointer"
             >
-              Track Order
+              Track Order Live
             </button>
             <button
               type="button"

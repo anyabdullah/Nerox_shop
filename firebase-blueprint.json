@@ -15,6 +15,7 @@
         "rating": { "type": "number" },
         "reviewsCount": { "type": "number" },
         "image": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
         "specs": { "type": "array" },
         "description": { "type": "string", "maxLength": 800 },
         "isFeatured": { "type": "boolean" },
@@ -40,6 +41,9 @@
         "total": { "type": "number" },
         "promoCode": { "type": "string", "maxLength": 32 },
         "status": { "type": "string", "enum": ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"] },
+        "courier": { "type": "string", "maxLength": 40 },
+        "trackingNumber": { "type": "string", "maxLength": 64 },
+        "trackingNote": { "type": "string", "maxLength": 200 },
         "shippingDetails": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -73,11 +77,12 @@
     },
     "UserAccount": {
       "title": "UserAccount",
-      "description": "Private user profile, saved wishlist, and synced shopping cart.",
+      "description": "Private user profile, username, saved wishlist, and synced shopping cart.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "maxLength": 80 },
+        "username": { "type": "string", "maxLength": 40 },
         "email": { "type": "string", "maxLength": 160 },
         "phone": { "type": "string", "maxLength": 40 },
         "address": { "type": "string", "maxLength": 200 },
@@ -85,9 +90,55 @@
         "postalCode": { "type": "string", "maxLength": 20 },
         "wishlist": { "type": "array" },
         "cart": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "name", "email", "wishlist", "cart"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified customer rating and review tied to a product.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "maxLength": 100 },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "verifiedPurchase": { "type": "boolean" },
+        "helpfulCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "userId", "userName", "rating", "title", "comment", "verifiedPurchase", "helpfulCount", "createdAt"]
+    },
+    "PresenceSession": {
+      "title": "PresenceSession",
+      "description": "Anonymous ephemeral heartbeat session used solely for real-time live visitor count.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "page": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["sessionId", "page", "updatedAt"]
+    },
+    "MailQueueItem": {
+      "title": "MailQueueItem",
+      "description": "Queued transactional email record compatible with the Firebase Trigger Email from Firestore extension (no resend.dev dependency).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "to": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["order_confirmation", "otp_verification"] },
+        "message": { "type": "object" },
+        "status": { "type": "string", "enum": ["queued"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "to", "type", "message", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -109,7 +160,19 @@
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserAccount" },
-      "description": "Private user profile, cart, and wishlist isolated to the authenticated owner."
+      "description": "Private user profile, username, cart, and wishlist isolated to the authenticated owner."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Publicly readable customer product reviews writable by authenticated users."
+    },
+    "/presence/{sessionId}": {
+      "schema": { "$ref": "#/entities/PresenceSession" },
+      "description": "Ephemeral anonymous session heartbeats powering real-time live viewer count."
+    },
+    "/mail/{mailId}": {
+      "schema": { "$ref": "#/entities/MailQueueItem" },
+      "description": "Write-only transactional email queue consumed by Firebase Trigger Email from Firestore; readable/manageable only by admins."
     },
     "/admins/{adminUid}": {
       "schema": "AdminMarker",

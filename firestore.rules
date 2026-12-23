@@ -32,10 +32,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && (
-        (isVerifiedUser() && request.auth.token.email == 'abdullahh73838@gmail.com') ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isSignedIn() && isVerifiedUser() && request.auth.token.email == 'abdullahprojects132@gmail.com';
     }
 
     function isValidProduct(data) {
@@ -46,7 +43,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'name', 'brand', 'category', 'price', 'originalPrice',
-          'stock', 'rating', 'reviewsCount', 'image', 'specs', 'description',
+          'stock', 'rating', 'reviewsCount', 'image', 'videoUrl', 'specs', 'description',
           'isFeatured', 'isNew', 'badge', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -59,6 +56,7 @@ service cloud.firestore {
         && data.rating is number && data.rating >= 0 && data.rating <= 5
         && data.reviewsCount is number && data.reviewsCount >= 0 && data.reviewsCount <= 1000000
         && data.image is string && data.image.size() <= 500
+        && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 500))
         && data.description is string && data.description.size() <= 800
         && data.isFeatured is bool
         && data.isNew is bool
@@ -73,7 +71,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'userId', 'userEmail', 'items', 'subtotal', 'discount',
-          'tax', 'shipping', 'total', 'promoCode', 'status', 'shippingDetails',
+          'tax', 'shipping', 'total', 'promoCode', 'status', 'courier',
+          'trackingNumber', 'trackingNote', 'shippingDetails',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -87,6 +86,9 @@ service cloud.firestore {
         && data.total is number && data.total >= 0 && data.total <= 10000000
         && (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 32))
         && data.status in ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']
+        && (!('courier' in data) || (data.courier is string && data.courier.size() <= 40))
+        && (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 64))
+        && (!('trackingNote' in data) || (data.trackingNote is string && data.trackingNote.size() <= 200))
         && data.shippingDetails is map
         && data.createdAt is string && data.createdAt.size() <= 64;
     }
@@ -118,20 +120,74 @@ service cloud.firestore {
     function isValidUserAccount(data, userId) {
       return data.keys().hasAll(['userId', 'name', 'email', 'wishlist', 'cart'])
         && data.keys().hasOnly([
-          'userId', 'name', 'email', 'phone', 'address', 'city',
-          'postalCode', 'wishlist', 'cart', 'updatedAt'
+          'userId', 'name', 'username', 'email', 'phone', 'address', 'city',
+          'postalCode', 'wishlist', 'cart', 'createdAt', 'updatedAt'
         ])
         && data.userId == userId
         && isValidId(data.userId)
         && data.name is string && data.name.size() <= 80
+        && (!('username' in data) || (data.username is string && data.username.size() <= 40))
         && data.email is string && data.email.size() <= 160
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
         && (!('address' in data) || (data.address is string && data.address.size() <= 200))
         && (!('city' in data) || (data.city is string && data.city.size() <= 80))
         && (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && data.wishlist is list && data.wishlist.size() <= 100
         && (data.wishlist.size() == 0 || data.wishlist[0] is string)
         && data.cart is list && data.cart.size() <= 50;
+    }
+
+    function isValidReview(data, reviewId) {
+      return data.keys().hasAll([
+          'id', 'productId', 'userId', 'userName', 'rating',
+          'title', 'comment', 'verifiedPurchase', 'helpfulCount', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'productId', 'userId', 'userName', 'rating',
+          'title', 'comment', 'verifiedPurchase', 'helpfulCount', 'createdAt'
+        ])
+        && data.id == reviewId
+        && isValidId(data.id)
+        && isValidId(data.productId)
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.title is string && data.title.size() <= 100
+        && data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1000
+        && data.verifiedPurchase is bool
+        && data.helpfulCount is number && data.helpfulCount >= 0 && data.helpfulCount <= 1000000
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidPresence(data, sessionId) {
+      return data.keys().hasAll(['sessionId', 'page', 'updatedAt'])
+        && data.keys().hasOnly(['sessionId', 'page', 'updatedAt'])
+        && data.sessionId == sessionId
+        && isValidId(data.sessionId)
+        && data.page is string && data.page.size() <= 64
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
+    function isValidMailDoc(data, mailId) {
+      return data.keys().hasAll(['id', 'to', 'type', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'to', 'userId', 'orderId', 'type', 'message', 'status', 'createdAt'])
+        && data.id == mailId
+        && isValidId(data.id)
+        && data.to is string && data.to.size() >= 5 && data.to.size() <= 160
+        && data.to.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$')
+        && (!('userId' in data) || isValidId(data.userId))
+        && (!('orderId' in data) || isValidId(data.orderId))
+        && data.type in ['order_confirmation', 'otp_verification']
+        && data.status == 'queued'
+        && data.message is map
+        && data.message.keys().hasAll(['subject', 'text', 'html'])
+        && data.message.keys().hasOnly(['subject', 'text', 'html'])
+        && data.message.subject is string && data.message.subject.size() >= 1 && data.message.subject.size() <= 160
+        && data.message.text is string && data.message.text.size() >= 1 && data.message.text.size() <= 2500
+        && data.message.html is string && data.message.html.size() >= 1 && data.message.html.size() <= 6000
+        && data.createdAt is string && data.createdAt.size() <= 64;
     }
 
     // Connection probe document
@@ -168,7 +224,7 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidId(orderId)
         && isValidOrder(incoming())
         && incoming().id == orderId
@@ -179,22 +235,63 @@ service cloud.firestore {
         && isValidOrder(incoming())
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'courier', 'trackingNumber', 'trackingNote', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(orderId);
     }
 
     // Private user profiles, wishlists, and carts
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow create: if isVerifiedUser() && isValidId(userId) && isOwner(userId) && isValidUserAccount(incoming(), userId);
-      allow update: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin()) && isValidUserAccount(incoming(), userId) && incoming().userId == existing().userId;
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) && isValidUserAccount(incoming(), userId);
+      allow update: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin()) && isValidUserAccount(incoming(), userId) && incoming().userId == existing().userId;
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // Admin registry lookup
+    // Customer product reviews (public read, authenticated create, owner edit/delete, atomic helpful vote)
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isSignedIn()
+        && isValidId(reviewId)
+        && isValidReview(incoming(), reviewId)
+        && incoming().userId == request.auth.uid
+        && incoming().helpfulCount == 0;
+      allow update: if isSignedIn()
+        && isValidId(reviewId)
+        && isValidReview(incoming(), reviewId)
+        && incoming().productId == existing().productId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'title', 'comment']))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount']) && incoming().helpfulCount == existing().helpfulCount + 1)
+        );
+      allow delete: if isValidId(reviewId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Real-time anonymous presence heartbeats (no PII)
+    match /presence/{sessionId} {
+      allow get: if isValidId(sessionId);
+      allow list: if true;
+      allow create, update: if isValidId(sessionId) && isValidPresence(incoming(), sessionId);
+      allow delete: if isValidId(sessionId);
+    }
+
+    // Transactional email queue for Firebase Trigger Email extension (write-only for customers, read/manage only for admins)
+    match /mail/{mailId} {
+      allow get, list, update, delete: if isAdmin();
+      allow create: if isValidId(mailId)
+        && isValidMailDoc(incoming(), mailId)
+        && (
+          (incoming().type == 'order_confirmation' && ((isSignedIn() && 'userId' in incoming() && incoming().userId == request.auth.uid) || (!('userId' in incoming()) && 'orderId' in incoming())))
+          || (incoming().type == 'otp_verification')
+        );
+    }
+
+    // Legacy admin registry locked down — sole admin is verified abdullahprojects132@gmail.com
     match /admins/{adminUid} {
-      allow get: if isValidId(adminUid) && isOwner(adminUid);
-      allow create, update, delete: if false;
+      allow read, write: if false;
     }
   }
 }

@@ -79,13 +79,13 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             ? 'transform 90ms ease-out, border-color 200ms ease, box-shadow 220ms ease'
             : 'transform 380ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 220ms ease',
         }}
-        className="group relative h-full flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden hover:border-[#00F0FF]/45 hover:shadow-[0_24px_48px_-24px_rgba(0,240,255,0.28),0_0_0_1px_rgba(112,0,255,0.12)] will-change-transform"
+        className="group relative h-full flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden hover:border-[var(--border-strong)] hover:shadow-[0_20px_44px_-22px_rgba(15,23,42,0.28)] dark:hover:shadow-[0_24px_48px_-24px_rgba(0,0,0,0.85)] will-change-transform"
       >
-        {/* Subtle cursor-following specular sheen */}
+        {/* Subtle studio softbox specular sheen */}
         <div
           aria-hidden="true"
           style={{
-            background: `radial-gradient(360px circle at ${tilt.gx}% ${tilt.gy}%, rgba(0, 240, 255, 0.11), rgba(112, 0, 255, 0.06) 35%, transparent 65%)`,
+            background: `radial-gradient(380px circle at ${tilt.gx}% ${tilt.gy}%, rgba(255, 255, 255, 0.08), transparent 62%)`,
           }}
           className={`pointer-events-none absolute inset-0 z-10 transition-opacity duration-200 ${
             tilt.active ? 'opacity-100' : 'opacity-0'
@@ -131,15 +131,15 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             </div>
           )}
 
-          {/* Quick 3D Inspect button revealed smoothly on hover */}
+          {/* Quick 4D Inspect button (always reachable on touch screens, reveal on hover on desktop) */}
           <button
             type="button"
             onClick={() => setInspect3DProductId(product.id)}
-            aria-label={`Inspect ${product.name} in 3D`}
-            className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-black/75 border border-white/15 text-[11px] font-medium text-white opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 hover:border-[#00F0FF]/60 hover:text-[#00F0FF] cursor-pointer"
+            aria-label={`Inspect ${product.name} in 4D`}
+            className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-black/72 border border-white/16 text-[11px] font-medium text-white opacity-100 sm:opacity-0 sm:translate-y-1.5 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 transition-all duration-200 hover:bg-black/90 hover:border-white/40 cursor-pointer"
           >
             <Box className="w-3.5 h-3.5" />
-            <span>3D View</span>
+            <span>4D View</span>
           </button>
 
           <button
@@ -173,7 +173,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             onClick={() => setSelectedProductId(product.id)}
             className="mt-2 text-left cursor-pointer focus:outline-none"
           >
-            <h3 className="text-base font-semibold text-[var(--text-primary)] leading-snug line-clamp-1 group-hover:text-[#00F0FF] transition-colors">
+            <h3 className="text-base font-semibold text-[var(--text-primary)] leading-snug line-clamp-1 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
               {product.name}
             </h3>
           </button>
@@ -200,10 +200,10 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
               disabled={product.stock <= 0}
               onClick={handleQuickAdd}
               aria-label={`Add ${product.name} to cart`}
-              className={`h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl border text-xs font-semibold transition-all duration-200 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`h-10 sm:h-9 px-4 sm:px-3.5 inline-flex items-center gap-1.5 rounded-xl border text-xs font-semibold transition-all duration-200 active:scale-95 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 justAdded
-                  ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-300'
-                  : 'border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[#00F0FF] hover:bg-[#00F0FF]/12 text-[var(--text-primary)]'
+                  ? 'border-emerald-500/70 bg-emerald-500 text-white'
+                  : 'border-[var(--border-strong)] bg-[var(--text-primary)] text-[var(--bg-canvas)] hover:opacity-88'
               }`}
             >
               {justAdded ? <Check className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}

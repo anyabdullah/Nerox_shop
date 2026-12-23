@@ -9,11 +9,13 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import { Product3DModal } from './components/Product3DModal';
 import { CompareModal } from './components/CompareModal';
 import { OtpModal } from './components/OtpModal';
+import { SupportChatWidget } from './components/SupportChatWidget';
 import { ToastContainer } from './components/ToastContainer';
 import { HomePage } from './pages/HomePage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { AccountPage } from './pages/AccountPage';
 import { AdminPage } from './pages/AdminPage';
+import { TrackOrderPage } from './pages/TrackOrderPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -59,6 +61,7 @@ export default function App() {
               <Route path="/" element={<HomePage />} />
               <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/account" element={<AccountPage />} />
+              <Route path="/track" element={<TrackOrderPage />} />
               <Route path="/admin" element={<AdminPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
@@ -72,6 +75,7 @@ export default function App() {
           <Product3DModal />
           <CompareModal />
           <OtpModal />
+          <SupportChatWidget />
           <ToastContainer />
         </div>
       </StoreProvider>

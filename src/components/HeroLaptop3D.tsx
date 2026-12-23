@@ -2,14 +2,41 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+import {
+  buildHeroProductModel,
+  type BuiltHeroModel,
+  type HeroModelArchetype,
+} from './HeroProductModels3D';
+
 interface HeroLaptop3DProps {
+  archetype?: HeroModelArchetype;
+  productName?: string;
   theme?: 'dark' | 'light';
   interactive?: boolean;
   onInspect?: () => void;
   className?: string;
   rotationOverride?: { x: number; y: number } | null;
   zoom?: number;
+  orbit4d?: boolean;
+  autoShowcase?: boolean;
+  paused?: boolean;
+  slideDurationMs?: number;
+  slideNonce?: number;
+  onInteractChange?: (interacting: boolean) => void;
 }
+
+const ALL_HERO_ARCHETYPES: HeroModelArchetype[] = [
+  'laptop',
+  'phone',
+  'tower-pc',
+  'tablet',
+  'smartwatch',
+  'console',
+  'gpu',
+  'headphones',
+  'monitor',
+  'earbuds',
+];
 
 const _tmpColor = new THREE.Color();
 
@@ -387,23 +414,45 @@ function createPedestalTopTexture(maxAniso: number): THREE.CanvasTexture {
 }
 
 export function HeroLaptop3D({
+  archetype = 'laptop',
+  productName = 'Zenith Aero X16 Studio',
   theme = 'dark',
   interactive = false,
   onInspect,
   className = '',
   rotationOverride = null,
   zoom = 1,
+  orbit4d = false,
+  autoShowcase = false,
+  paused = false,
+  slideDurationMs = 7000,
+  slideNonce = 0,
+  onInteractChange,
 }: HeroLaptop3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const archetypeRef = useRef<HeroModelArchetype>(archetype);
   const onInspectRef = useRef(onInspect);
   const themeRef = useRef(theme);
   const overrideRef = useRef(rotationOverride);
   const zoomRef = useRef(zoom);
+  const orbit4dRef = useRef(orbit4d);
+  const autoShowcaseRef = useRef(autoShowcase);
+  const pausedRef = useRef(paused);
+  const slideDurationRef = useRef(slideDurationMs);
+  const slideNonceRef = useRef(slideNonce);
+  const onInteractChangeRef = useRef(onInteractChange);
 
+  archetypeRef.current = archetype;
   onInspectRef.current = onInspect;
   themeRef.current = theme;
   overrideRef.current = rotationOverride;
   zoomRef.current = zoom;
+  orbit4dRef.current = orbit4d;
+  autoShowcaseRef.current = autoShowcase;
+  pausedRef.current = paused;
+  slideDurationRef.current = slideDurationMs;
+  slideNonceRef.current = slideNonce;
+  onInteractChangeRef.current = onInteractChange;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -433,8 +482,8 @@ export function HeroLaptop3D({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(31, width / height, 0.1, 40);
-    camera.position.set(0.18, 1.62, interactive ? 7.35 : 8.25);
-    camera.lookAt(0, interactive ? 0.35 : 0.08, 0);
+    camera.position.set(0.18, 1.52, interactive ? 7.65 : 8.55);
+    camera.lookAt(0, interactive ? 0.25 : 0.02, 0);
 
     // Studio RoomEnvironment reflection map
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -462,11 +511,11 @@ export function HeroLaptop3D({
     }
     scene.add(keyLight);
 
-    const violetRim = new THREE.DirectionalLight('#8b5cf6', 3.6);
+    const violetRim = new THREE.DirectionalLight('#94a3b8', 2.4);
     violetRim.position.set(-5.6, 3.2, -2.5);
     scene.add(violetRim);
 
-    const cyanRim = new THREE.DirectionalLight('#00f0ff', 3.3);
+    const cyanRim = new THREE.DirectionalLight('#7dd3fc', 2.2);
     cyanRim.position.set(5.6, 2.8, -2.0);
     scene.add(cyanRim);
 
@@ -533,173 +582,213 @@ export function HeroLaptop3D({
       })
     );
 
-    // Procedural wallpaper canvas (updated gently inside loop for living OLED wave)
-    const wallCanvas = document.createElement('canvas');
-    wallCanvas.width = 1024;
-    wallCanvas.height = 640;
-    const wallCtx = wallCanvas.getContext('2d')!;
-    drawWallpaperFrame(wallCtx, wallCanvas.width, wallCanvas.height, 0);
-    const wallpaperTex = trackTex(new THREE.CanvasTexture(wallCanvas));
-    wallpaperTex.colorSpace = THREE.SRGBColorSpace;
-    wallpaperTex.anisotropy = maxAniso;
+    // Respect reduced motion
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    // Self-emissive OLED display panel — deep true black with zero specular spotlight blowout when rotating 360°
-    const screenMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        map: wallpaperTex,
-        toneMapped: false,
-      })
-    );
+    // --- Persistent Multi-Model Cache (0ms switch, zero WebGL teardown) ---
+    const heroGroup = new THREE.Group();
+    scene.add(heroGroup);
 
-    const keyboardTex = trackTex(createKeyboardTexture(maxAniso));
-    const keyboardMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: keyboardTex,
-        color: new THREE.Color('#d4d8e2'),
-        roughness: 0.96,
-        metalness: 0.0,
-        envMapIntensity: 0.0,
-      })
-    );
+    const modelCache = new Map<HeroModelArchetype, BuiltHeroModel>();
 
-    // --- Composite Procedural Laptop Group ---
-    const laptopGroup = new THREE.Group();
-    scene.add(laptopGroup);
+    const buildLaptopEntry = (): BuiltHeroModel => {
+      const laptopGroup = new THREE.Group();
+      const baseW = 3.22;
+      const baseD = 2.18;
+      const baseH = 0.095;
 
-    const baseW = 3.22;
-    const baseD = 2.18;
-    const baseH = 0.095;
+      const wallCanvas = document.createElement('canvas');
+      wallCanvas.width = 1024;
+      wallCanvas.height = 640;
+      const wallCtx = wallCanvas.getContext('2d')!;
+      drawWallpaperFrame(wallCtx, wallCanvas.width, wallCanvas.height, 0);
+      const wallpaperTex = trackTex(new THREE.CanvasTexture(wallCanvas));
+      wallpaperTex.colorSpace = THREE.SRGBColorSpace;
+      wallpaperTex.anisotropy = maxAniso;
 
-    // 1. Extruded beveled unibody base
-    const baseShape = createRoundedRectShape(baseW, baseD, 0.14);
-    const baseGeo = trackGeo(
-      new THREE.ExtrudeGeometry(baseShape, {
-        depth: baseH,
-        bevelEnabled: true,
-        bevelSegments: 4,
-        steps: 1,
-        bevelSize: 0.028,
-        bevelThickness: 0.02,
-      })
-    );
-    baseGeo.rotateX(Math.PI / 2);
-    const baseMesh = new THREE.Mesh(baseGeo, chassisMat);
-    baseMesh.position.y = baseH;
-    baseMesh.castShadow = !isSoftwareGl;
-    baseMesh.receiveShadow = !isSoftwareGl;
-    laptopGroup.add(baseMesh);
+      const screenMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          map: wallpaperTex,
+          toneMapped: false,
+        })
+      );
 
-    // 2. Top keyboard & trackpad deck inlay
-    const deckGeo = trackGeo(new THREE.PlaneGeometry(baseW - 0.06, baseD - 0.06));
-    const deckMesh = new THREE.Mesh(deckGeo, keyboardMat);
-    deckMesh.rotation.x = -Math.PI / 2;
-    deckMesh.position.set(0, baseH + 0.021, 0);
-    laptopGroup.add(deckMesh);
+      const keyboardTex = trackTex(createKeyboardTexture(maxAniso));
+      const keyboardMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          map: keyboardTex,
+          color: new THREE.Color('#d4d8e2'),
+          roughness: 0.96,
+          metalness: 0.0,
+          envMapIntensity: 0.0,
+        })
+      );
 
-    // 3. Thumb-opening chamfer lip on front center
-    const notchLipGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.036, 0.03));
-    const notchLip = new THREE.Mesh(notchLipGeo, portMat);
-    notchLip.position.set(0, baseH * 0.85, baseD / 2 + 0.02);
-    laptopGroup.add(notchLip);
+      const baseShape = createRoundedRectShape(baseW, baseD, 0.14);
+      const baseGeo = trackGeo(
+        new THREE.ExtrudeGeometry(baseShape, {
+          depth: baseH,
+          bevelEnabled: true,
+          bevelSegments: 4,
+          steps: 1,
+          bevelSize: 0.028,
+          bevelThickness: 0.02,
+        })
+      );
+      baseGeo.rotateX(Math.PI / 2);
+      const baseMesh = new THREE.Mesh(baseGeo, chassisMat);
+      baseMesh.position.y = baseH;
+      baseMesh.castShadow = !isSoftwareGl;
+      baseMesh.receiveShadow = !isSoftwareGl;
+      laptopGroup.add(baseMesh);
 
-    // 4. Recessed side I/O ports (MagSafe + dual USB-C on left, HDMI/SD/USB-C on right)
-    const portGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.024, 0.11));
-    [-0.68, -0.44, -0.22].forEach((zPos) => {
-      const pLeft = new THREE.Mesh(portGeo, portMat);
-      pLeft.position.set(-baseW / 2 - 0.022, baseH * 0.55, zPos);
-      laptopGroup.add(pLeft);
-    });
-    [-0.62, -0.36].forEach((zPos) => {
-      const pRight = new THREE.Mesh(portGeo, portMat);
-      pRight.position.set(baseW / 2 + 0.022, baseH * 0.55, zPos);
-      laptopGroup.add(pRight);
-    });
+      const deckGeo = trackGeo(new THREE.PlaneGeometry(baseW - 0.06, baseD - 0.06));
+      const deckMesh = new THREE.Mesh(deckGeo, keyboardMat);
+      deckMesh.rotation.x = -Math.PI / 2;
+      deckMesh.position.set(0, baseH + 0.021, 0);
+      laptopGroup.add(deckMesh);
 
-    // 5. Rubber feet underneath chassis
-    const footGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.095, 0.02, 16));
-    const footOffsets: [number, number][] = [
-      [-baseW * 0.38, -baseD * 0.36],
-      [baseW * 0.38, -baseD * 0.36],
-      [-baseW * 0.38, baseD * 0.36],
-      [baseW * 0.38, baseD * 0.36],
-    ];
-    footOffsets.forEach(([fx, fz]) => {
-      const foot = new THREE.Mesh(footGeo, portMat);
-      foot.position.set(fx, -0.02, fz);
-      laptopGroup.add(foot);
-    });
+      const notchLipGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.036, 0.03));
+      const notchLip = new THREE.Mesh(notchLipGeo, portMat);
+      notchLip.position.set(0, baseH * 0.85, baseD / 2 + 0.02);
+      laptopGroup.add(notchLip);
 
-    // 6. Hinge bar connecting base and lid
-    const hingeGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.044, baseW * 0.72, 18));
-    hingeGeo.rotateZ(Math.PI / 2);
-    const hingeMesh = new THREE.Mesh(hingeGeo, hingeMat);
-    hingeMesh.position.set(0, baseH + 0.022, -baseD / 2 + 0.04);
-    laptopGroup.add(hingeMesh);
+      const portGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.024, 0.11));
+      [-0.68, -0.44, -0.22].forEach((zPos) => {
+        const pLeft = new THREE.Mesh(portGeo, portMat);
+        pLeft.position.set(-baseW / 2 - 0.022, baseH * 0.55, zPos);
+        laptopGroup.add(pLeft);
+      });
+      [-0.62, -0.36].forEach((zPos) => {
+        const pRight = new THREE.Mesh(portGeo, portMat);
+        pRight.position.set(baseW / 2 + 0.022, baseH * 0.55, zPos);
+        laptopGroup.add(pRight);
+      });
 
-    // 7. Articulated Display Lid Pivot Group
-    const lidPivot = new THREE.Group();
-    lidPivot.position.set(0, baseH + 0.032, -baseD / 2 + 0.035);
-    lidPivot.rotation.x = -0.26; // Open crisp ~105 deg studio angle
-    laptopGroup.add(lidPivot);
+      const footGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.095, 0.02, 16));
+      const footOffsets: [number, number][] = [
+        [-baseW * 0.38, -baseD * 0.36],
+        [baseW * 0.38, -baseD * 0.36],
+        [-baseW * 0.38, baseD * 0.36],
+        [baseW * 0.38, baseD * 0.36],
+      ];
+      footOffsets.forEach(([fx, fz]) => {
+        const foot = new THREE.Mesh(footGeo, portMat);
+        foot.position.set(fx, -0.02, fz);
+        laptopGroup.add(foot);
+      });
 
-    const lidH = 2.08;
-    const lidT = 0.044;
-    const lidShape = createRoundedRectShape(baseW, lidH, 0.13);
-    const lidGeo = trackGeo(
-      new THREE.ExtrudeGeometry(lidShape, {
-        depth: lidT,
-        bevelEnabled: true,
-        bevelSegments: 3,
-        steps: 1,
-        bevelSize: 0.02,
-        bevelThickness: 0.015,
-      })
-    );
-    const lidShell = new THREE.Mesh(lidGeo, chassisMat);
-    lidShell.position.set(0, lidH / 2 + 0.01, -lidT / 2 - 0.015);
-    lidShell.castShadow = !isSoftwareGl;
-    lidPivot.add(lidShell);
+      const hingeGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.044, baseW * 0.72, 18));
+      hingeGeo.rotateZ(Math.PI / 2);
+      const hingeMesh = new THREE.Mesh(hingeGeo, hingeMat);
+      hingeMesh.position.set(0, baseH + 0.022, -baseD / 2 + 0.04);
+      laptopGroup.add(hingeMesh);
 
-    // 8. Front glass bezel face
-    const bezelGeo = trackGeo(new THREE.PlaneGeometry(baseW - 0.05, lidH - 0.05));
-    const bezelMesh = new THREE.Mesh(bezelGeo, bezelMat);
-    bezelMesh.position.set(0, lidH / 2 + 0.01, lidT / 2 + 0.002);
-    lidPivot.add(bezelMesh);
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0, baseH + 0.032, -baseD / 2 + 0.035);
+      lidPivot.rotation.x = -0.26;
+      laptopGroup.add(lidPivot);
 
-    // 9. Illuminated OLED Display Panel
-    const screenGeo = trackGeo(new THREE.PlaneGeometry(baseW - 0.18, lidH - 0.19));
-    const screenMesh = new THREE.Mesh(screenGeo, screenMat);
-    screenMesh.position.set(0, lidH / 2 + 0.02, lidT / 2 + 0.0045);
-    lidPivot.add(screenMesh);
+      const lidH = 2.08;
+      const lidT = 0.044;
+      const lidShape = createRoundedRectShape(baseW, lidH, 0.13);
+      const lidGeo = trackGeo(
+        new THREE.ExtrudeGeometry(lidShape, {
+          depth: lidT,
+          bevelEnabled: true,
+          bevelSegments: 3,
+          steps: 1,
+          bevelSize: 0.02,
+          bevelThickness: 0.015,
+        })
+      );
+      const lidShell = new THREE.Mesh(lidGeo, chassisMat);
+      lidShell.position.set(0, lidH / 2 + 0.01, -lidT / 2 - 0.015);
+      lidShell.castShadow = !isSoftwareGl;
+      lidPivot.add(lidShell);
 
-    // 10. Top camera notch accent
-    const notchGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.075, 0.008));
-    const notchMesh = new THREE.Mesh(notchGeo, bezelMat);
-    notchMesh.position.set(0, lidH - 0.095, lidT / 2 + 0.007);
-    lidPivot.add(notchMesh);
+      const bezelGeo = trackGeo(new THREE.PlaneGeometry(baseW - 0.05, lidH - 0.05));
+      const bezelMesh = new THREE.Mesh(bezelGeo, bezelMat);
+      bezelMesh.position.set(0, lidH / 2 + 0.01, lidT / 2 + 0.002);
+      lidPivot.add(bezelMesh);
 
-    // Subtle green/cyan camera lens dot
-    const camGeo = trackGeo(new THREE.CircleGeometry(0.012, 12));
-    const camMat = trackMat(new THREE.MeshBasicMaterial({ color: '#1e293b' }));
-    const camMesh = new THREE.Mesh(camGeo, camMat);
-    camMesh.position.set(0, lidH - 0.095, lidT / 2 + 0.012);
-    lidPivot.add(camMesh);
+      const screenGeo = trackGeo(new THREE.PlaneGeometry(baseW - 0.18, lidH - 0.19));
+      const screenMesh = new THREE.Mesh(screenGeo, screenMat);
+      screenMesh.position.set(0, lidH / 2 + 0.02, lidT / 2 + 0.0045);
+      lidPivot.add(screenMesh);
 
-    // Sleek dark anodized diamond emblem on back lid (looks sharp when rotated 360°)
-    const rearGlowGeo = trackGeo(new THREE.PlaneGeometry(0.46, 0.46));
-    const rearGlowMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: '#1b1f2a',
-        metalness: 0.96,
-        roughness: 0.1,
-        envMapIntensity: 0.9,
-      })
-    );
-    const rearEmblem = new THREE.Mesh(rearGlowGeo, rearGlowMat);
-    rearEmblem.rotation.y = Math.PI;
-    rearEmblem.rotation.z = Math.PI / 4;
-    rearEmblem.position.set(0, lidH / 2 + 0.01, -lidT / 2 - 0.032);
-    lidPivot.add(rearEmblem);
+      const notchGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.075, 0.008));
+      const notchMesh = new THREE.Mesh(notchGeo, bezelMat);
+      notchMesh.position.set(0, lidH - 0.095, lidT / 2 + 0.007);
+      lidPivot.add(notchMesh);
+
+      const camGeo = trackGeo(new THREE.CircleGeometry(0.012, 12));
+      const camMat = trackMat(new THREE.MeshBasicMaterial({ color: '#1e293b' }));
+      const camMesh = new THREE.Mesh(camGeo, camMat);
+      camMesh.position.set(0, lidH - 0.095, lidT / 2 + 0.012);
+      lidPivot.add(camMesh);
+
+      const rearGlowGeo = trackGeo(new THREE.PlaneGeometry(0.46, 0.46));
+      const rearGlowMat = trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: '#1b1f2a',
+          metalness: 0.96,
+          roughness: 0.1,
+          envMapIntensity: 0.9,
+        })
+      );
+      const rearEmblem = new THREE.Mesh(rearGlowGeo, rearGlowMat);
+      rearEmblem.rotation.y = Math.PI;
+      rearEmblem.rotation.z = Math.PI / 4;
+      rearEmblem.position.set(0, lidH / 2 + 0.01, -lidT / 2 - 0.032);
+      lidPivot.add(rearEmblem);
+
+      let lastWallUpdate = -1;
+      return {
+        group: laptopGroup,
+        baseYaw: -0.34,
+        basePitch: 0.08,
+        baseRoll: 0.085,
+        floatBaseY: 0.04,
+        shadowScale: [1, 1],
+        animate: (elapsedVal: number) => {
+          if (prefersReducedMotion) return;
+          if (elapsedVal - lastWallUpdate > (isSoftwareGl ? 0.45 : 0.075)) {
+            lastWallUpdate = elapsedVal;
+            drawWallpaperFrame(wallCtx, wallCanvas.width, wallCanvas.height, elapsedVal);
+            wallpaperTex.needsUpdate = true;
+          }
+        },
+      };
+    };
+
+    const ensureModel = (kind: HeroModelArchetype): BuiltHeroModel => {
+      const existing = modelCache.get(kind);
+      if (existing) return existing;
+
+      const entry =
+        kind === 'laptop'
+          ? buildLaptopEntry()
+          : buildHeroProductModel(kind, {
+              isSoftwareGl,
+              maxAniso,
+              prefersReducedMotion: Boolean(prefersReducedMotion),
+              trackGeo,
+              trackMat,
+              trackTex,
+            });
+      entry.group.visible = false;
+      heroGroup.add(entry.group);
+      modelCache.set(kind, entry);
+      return entry;
+    };
+
+    // Build initial active model immediately
+    let activeArchetype: HeroModelArchetype = archetypeRef.current;
+    let activeModel: BuiltHeroModel = ensureModel(activeArchetype);
+    activeModel.group.visible = true;
 
     // --- Sculpted Obsidian Cylindrical Studio Pedestal ---
     const pedestalGroup = new THREE.Group();
@@ -735,62 +824,76 @@ export function HeroLaptop3D({
       })
     );
 
-    const pedRadius = 2.24;
-    const pedHeight = 2.25;
-    const pedY = interactive ? -1.9 : -1.78;
+    const pedRadius = 2.08;
+    const pedHeight = 0.22;
+    const pedY = interactive ? -0.98 : -0.78;
 
-    const pedBodyGeo = trackGeo(new THREE.CylinderGeometry(pedRadius, pedRadius * 1.01, pedHeight, 64));
+    const pedBodyGeo = trackGeo(new THREE.CylinderGeometry(pedRadius, pedRadius * 0.94, pedHeight, 64));
     const pedBody = new THREE.Mesh(pedBodyGeo, pedBodyMat);
     pedBody.position.y = pedY;
     pedBody.receiveShadow = !isSoftwareGl;
     pedestalGroup.add(pedBody);
 
-    const pedTopGeo = trackGeo(new THREE.CylinderGeometry(pedRadius - 0.03, pedRadius - 0.03, 0.04, 64));
+    const pedTopGeo = trackGeo(new THREE.CylinderGeometry(pedRadius - 0.03, pedRadius - 0.03, 0.035, 64));
     const pedTop = new THREE.Mesh(pedTopGeo, pedTopMat);
     pedTop.position.y = pedY + pedHeight / 2;
     pedTop.receiveShadow = !isSoftwareGl;
     pedestalGroup.add(pedTop);
 
-    const pedRimGeo = trackGeo(new THREE.TorusGeometry(pedRadius - 0.015, 0.022, 16, 72));
+    const pedRimGeo = trackGeo(new THREE.TorusGeometry(pedRadius - 0.015, 0.02, 16, 72));
     pedRimGeo.rotateX(Math.PI / 2);
     const pedRim = new THREE.Mesh(pedRimGeo, pedRimMat);
-    pedRim.position.y = pedY + pedHeight / 2 + 0.01;
+    pedRim.position.y = pedY + pedHeight / 2 + 0.008;
     pedestalGroup.add(pedRim);
+
+    // Subtle brushed platinum halo ring underneath floating turntable disc
+    const underRingGeo = trackGeo(new THREE.TorusGeometry(pedRadius * 0.84, 0.012, 12, 72));
+    underRingGeo.rotateX(Math.PI / 2);
+    const underRingMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: '#94a3b8',
+        transparent: true,
+        opacity: 0.24,
+      })
+    );
+    const underRing = new THREE.Mesh(underRingGeo, underRingMat);
+    underRing.position.y = pedY - pedHeight / 2 - 0.04;
+    pedestalGroup.add(underRing);
 
     // Contact shadow plane on top of pedestal
     const shadowTex = trackTex(createContactShadowTexture());
-    const shadowGeo = trackGeo(new THREE.PlaneGeometry(4.1, 3.0));
+    const shadowGeo = trackGeo(new THREE.PlaneGeometry(3.85, 2.8));
     const shadowMat = trackMat(
       new THREE.MeshBasicMaterial({
         map: shadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.58,
+        opacity: 0.6,
       })
     );
     const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
     shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.set(0.05, pedY + pedHeight / 2 + 0.028, 0.08);
+    shadowPlane.position.set(0.05, pedY + pedHeight / 2 + 0.025, 0.08);
     pedestalGroup.add(shadowPlane);
 
-    // Subtle floating ambient studio particles (InstancedMesh, zero GC)
-    const particleCount = 24;
-    const pGeo = trackGeo(new THREE.OctahedronGeometry(0.022, 0));
+    // Subtle floating studio dust motes (InstancedMesh, zero GC)
+    const particleCount = 20;
+    const pGeo = trackGeo(new THREE.OctahedronGeometry(0.018, 0));
     const pMat = trackMat(
       new THREE.MeshBasicMaterial({
-        color: '#00f0ff',
+        color: '#cbd5e1',
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.36,
       })
     );
     const particles = new THREE.InstancedMesh(pGeo, pMat, particleCount);
     const dummy = new THREE.Object3D();
     const pSeeds = Array.from({ length: particleCount }, (_, i) => ({
       angle: (i / particleCount) * Math.PI * 2,
-      radius: 2.3 + (i % 5) * 0.38,
-      y: -0.3 + ((i * 0.37) % 2.9),
-      speed: 0.14 + (i % 4) * 0.05,
-      scale: 0.65 + (i % 3) * 0.45,
+      radius: 2.35 + (i % 5) * 0.36,
+      y: -0.25 + ((i * 0.37) % 2.8),
+      speed: 0.12 + (i % 4) * 0.04,
+      scale: 0.6 + (i % 3) * 0.38,
       phase: i * 1.1,
     }));
     pSeeds.forEach((s, i) => {
@@ -798,7 +901,7 @@ export function HeroLaptop3D({
       dummy.scale.setScalar(s.scale);
       dummy.updateMatrix();
       particles.setMatrixAt(i, dummy.matrix);
-      _tmpColor.set(i % 2 === 0 ? '#00f0ff' : '#8b5cf6');
+      _tmpColor.set(i % 2 === 0 ? '#cbd5e1' : '#7dd3fc');
       particles.setColorAt(i, _tmpColor);
     });
     particles.instanceMatrix.needsUpdate = true;
@@ -807,22 +910,36 @@ export function HeroLaptop3D({
     particles.frustumCulled = false;
     scene.add(particles);
 
-    // Pointer drag rotation (direct 360° orbit on hero stage) + hover parallax
+    // Pointer drag rotation with silky-smooth inertia/glide physics (360° orbit)
     let targetPtrX = 0;
     let targetPtrY = 0;
     let ptrX = 0;
     let ptrY = 0;
     let isDragging = false;
+    let isAutoPausedByUser = false;
+    let resumeAutoTimer = 0;
     let dragStartX = 0;
     let dragStartY = 0;
+    let lastMoveTime = performance.now();
     let dragYawOffset = 0;
     let dragPitchOffset = 0;
+    let velYaw = 0;
+    let velPitch = 0;
 
     const handlePointerDown = (e: PointerEvent) => {
       if (interactive) return;
+      if (resumeAutoTimer) {
+        window.clearTimeout(resumeAutoTimer);
+        resumeAutoTimer = 0;
+      }
       isDragging = true;
+      isAutoPausedByUser = true;
+      onInteractChangeRef.current?.(true);
+      velYaw = 0;
+      velPitch = 0;
       dragStartX = e.clientX;
       dragStartY = e.clientY;
+      lastMoveTime = performance.now();
       container.style.cursor = 'grabbing';
       try {
         container.setPointerCapture(e.pointerId);
@@ -834,12 +951,19 @@ export function HeroLaptop3D({
     const handlePointerMove = (e: PointerEvent) => {
       if (interactive) return;
       if (isDragging) {
+        const now = performance.now();
+        const moveDt = Math.max((now - lastMoveTime) / 1000, 0.008);
+        lastMoveTime = now;
         const dx = e.clientX - dragStartX;
         const dy = e.clientY - dragStartY;
         dragStartX = e.clientX;
         dragStartY = e.clientY;
-        dragYawOffset += dx * 0.0085;
-        dragPitchOffset = Math.max(-0.48, Math.min(0.48, dragPitchOffset + dy * 0.0055));
+        const dYaw = dx * 0.0095;
+        const dPitch = dy * 0.006;
+        dragYawOffset += dYaw;
+        dragPitchOffset = Math.max(-0.55, Math.min(0.55, dragPitchOffset + dPitch));
+        velYaw = THREE.MathUtils.clamp(dYaw / moveDt, -5.0, 5.0);
+        velPitch = THREE.MathUtils.clamp(dPitch / moveDt, -2.2, 2.2);
         return;
       }
       const rect = container.getBoundingClientRect();
@@ -849,7 +973,18 @@ export function HeroLaptop3D({
     };
 
     const handlePointerUp = () => {
-      isDragging = false;
+      if (isDragging) {
+        isDragging = false;
+        if (resumeAutoTimer) {
+          window.clearTimeout(resumeAutoTimer);
+        }
+        // Hold still where the user left it, then smoothly resume auto-rotate after 1 second
+        resumeAutoTimer = window.setTimeout(() => {
+          resumeAutoTimer = 0;
+          isAutoPausedByUser = false;
+          onInteractChangeRef.current?.(false);
+        }, 1000);
+      }
       container.style.cursor = 'grab';
     };
 
@@ -864,6 +999,8 @@ export function HeroLaptop3D({
     const handleDoubleClick = () => {
       dragYawOffset = 0;
       dragPitchOffset = 0;
+      velYaw = 0;
+      velPitch = 0;
     };
 
     if (!interactive) {
@@ -888,25 +1025,38 @@ export function HeroLaptop3D({
     });
     ro.observe(container);
 
-    // Laptop initial pose matching reference screenshot closely
-    const baseYaw = -0.34;
-    const basePitch = 0.08;
-    const baseRoll = 0.085;
-    const floatBaseY = interactive ? -0.18 : 0.02;
+    // Initial pose tailored to the active hardware model
+    let baseYaw = activeModel.baseYaw;
+    let basePitch = activeModel.basePitch;
+    let baseRoll = activeModel.baseRoll;
+    let floatBaseY = activeModel.floatBaseY + (interactive ? -0.18 : 0);
+    let baseShadowScale: [number, number] = activeModel.shadowScale;
+    let switchScale = 1;
+    let showcaseYaw = 0;
+    let lastNonce = slideNonceRef.current;
 
-    laptopGroup.rotation.set(basePitch, baseYaw, baseRoll);
-    laptopGroup.position.set(0.0, floatBaseY, 0.18);
-
-    // Respect reduced motion
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    heroGroup.rotation.set(basePitch, baseYaw, baseRoll);
+    heroGroup.position.set(0.0, floatBaseY, 0.12);
 
     let disposed = false;
     let frameId = 0;
+    let prewarmTimer = 0;
     let lastTime = performance.now();
     let elapsed = 0;
-    let lastWallUpdate = -1;
+
+    // Lazily pre-warm remaining hero archetypes one by one (hardware GL only) for 0ms switching
+    if (!interactive && !isSoftwareGl) {
+      const queue = ALL_HERO_ARCHETYPES.filter((a) => !modelCache.has(a));
+      const warmNext = () => {
+        if (disposed || queue.length === 0) return;
+        const nextKind = queue.shift()!;
+        ensureModel(nextKind);
+        if (queue.length > 0) {
+          prewarmTimer = window.setTimeout(warmNext, 160);
+        }
+      };
+      prewarmTimer = window.setTimeout(warmNext, 350);
+    }
 
     function afterDraw(cb: () => void) {
       if (disposed) return;
@@ -943,64 +1093,149 @@ export function HeroLaptop3D({
         elapsed += dt;
       }
 
+      // Instant zero-delay swap when active archetype or slideNonce changes
+      const requestedArchetype = archetypeRef.current;
+      const requestedNonce = slideNonceRef.current;
+      if (requestedArchetype !== activeArchetype) {
+        activeModel.group.visible = false;
+        activeArchetype = requestedArchetype;
+        activeModel = ensureModel(activeArchetype);
+        activeModel.group.visible = true;
+        baseYaw = activeModel.baseYaw;
+        basePitch = activeModel.basePitch;
+        baseRoll = activeModel.baseRoll;
+        floatBaseY = activeModel.floatBaseY + (interactive ? -0.18 : 0);
+        baseShadowScale = activeModel.shadowScale;
+        dragYawOffset = 0;
+        dragPitchOffset = 0;
+        velYaw = 0;
+        velPitch = 0;
+        showcaseYaw = 0;
+        switchScale = prefersReducedMotion ? 1 : 0.88;
+        heroGroup.rotation.set(basePitch, baseYaw - 0.35, baseRoll);
+      } else if (requestedNonce !== lastNonce) {
+        showcaseYaw = 0;
+        dragYawOffset = 0;
+        dragPitchOffset = 0;
+      }
+      lastNonce = requestedNonce;
+
       // Adapt pedestal color softly to light/dark theme
       const isLight = themeRef.current === 'light';
-      _tmpColor.set(isLight ? '#94a3b8' : '#06070b');
-      pedBodyMat.color.lerp(_tmpColor, 0.1);
-      _tmpColor.set(isLight ? '#cbd5e1' : '#343b4d');
-      pedRimMat.color.lerp(_tmpColor, 0.1);
-      _tmpColor.set(isLight ? '#e2e8f0' : '#181a22');
-      pedTopMat.color.lerp(_tmpColor, 0.1);
-      shadowMat.opacity = isLight ? 0.34 : 0.72;
+      _tmpColor.set(isLight ? '#cbd5e1' : '#06070b');
+      pedBodyMat.color.lerp(_tmpColor, 0.12);
+      _tmpColor.set(isLight ? '#e2e8f0' : '#343b4d');
+      pedRimMat.color.lerp(_tmpColor, 0.12);
+      _tmpColor.set(isLight ? '#f1f5f9' : '#181a22');
+      pedTopMat.color.lerp(_tmpColor, 0.12);
+      shadowMat.opacity = isLight ? 0.28 : 0.72;
+      underRingMat.opacity = isLight ? 0.18 : 0.32;
 
-      // Update silky OLED wave periodically (~15fps on CPU canvas to keep WebGL snappy)
-      if (!prefersReducedMotion && elapsed - lastWallUpdate > (isSoftwareGl ? 0.45 : 0.065)) {
-        lastWallUpdate = elapsed;
-        drawWallpaperFrame(wallCtx, wallCanvas.width, wallCanvas.height, elapsed);
-        wallpaperTex.needsUpdate = true;
+      // Update active model internal animations (OLED wallpaper / fans / watch / earbuds)
+      activeModel.animate(elapsed, dt);
+
+      // Apply silky exponential inertia decay after releasing a drag flick
+      if (!isDragging && !interactive) {
+        const decay = Math.exp(-3.8 * dt);
+        if (Math.abs(velYaw) > 0.004 || Math.abs(velPitch) > 0.004) {
+          dragYawOffset += velYaw * dt;
+          dragPitchOffset = Math.max(-0.52, Math.min(0.52, dragPitchOffset + velPitch * dt));
+          velYaw *= decay;
+          velPitch *= decay;
+        } else {
+          velYaw = 0;
+          velPitch = 0;
+        }
       }
 
       // Smooth pointer damping
-      ptrX = THREE.MathUtils.damp(ptrX, targetPtrX, 4.5, dt);
-      ptrY = THREE.MathUtils.damp(ptrY, targetPtrY, 4.5, dt);
+      ptrX = THREE.MathUtils.damp(ptrX, targetPtrX, 5.2, dt);
+      ptrY = THREE.MathUtils.damp(ptrY, targetPtrY, 5.2, dt);
 
-      const bob = prefersReducedMotion ? 0 : Math.sin(elapsed * 1.15) * 0.075;
-      const swayYaw = prefersReducedMotion ? 0 : Math.sin(elapsed * 0.65) * 0.05;
-      const swayRoll = prefersReducedMotion ? 0 : Math.cos(elapsed * 0.8) * 0.02;
+      // Smooth full 360° presentation rotation across the slide duration (7 seconds)
+      // Pauses while the user holds/drags and for 1 second after release, then resumes from exact angle
+      if (
+        autoShowcaseRef.current &&
+        !pausedRef.current &&
+        !isDragging &&
+        !isAutoPausedByUser &&
+        !interactive &&
+        !prefersReducedMotion
+      ) {
+        const durationSec = Math.max(4, slideDurationRef.current / 1000);
+        showcaseYaw += ((Math.PI * 2) / durationSec) * dt;
+      }
+
+      const bob = prefersReducedMotion ? 0 : Math.sin(elapsed * 1.15) * 0.068;
+      const swayYaw = prefersReducedMotion || autoShowcaseRef.current ? 0 : Math.sin(elapsed * 0.55) * 0.085;
+      const swayRoll = prefersReducedMotion ? 0 : Math.cos(elapsed * 0.72) * 0.018;
+
+      const isOrbit4d = orbit4dRef.current && !prefersReducedMotion;
+      if (isOrbit4d) {
+        const lightOrbit = elapsed * 0.85;
+        violetRim.position.set(
+          Math.cos(lightOrbit) * 5.8,
+          3.1 + Math.sin(lightOrbit * 1.3) * 0.55,
+          Math.sin(lightOrbit) * 5.2
+        );
+        cyanRim.position.set(
+          Math.cos(lightOrbit + Math.PI) * 5.8,
+          2.8 + Math.cos(lightOrbit * 1.1) * 0.55,
+          Math.sin(lightOrbit + Math.PI) * 5.2
+        );
+        keyLight.position.set(
+          5.0 + Math.sin(lightOrbit * 0.5) * 1.4,
+          4.9 + Math.cos(lightOrbit * 0.6) * 0.35,
+          3.6 + Math.cos(lightOrbit * 0.5) * 1.1
+        );
+        violetRim.intensity = 2.6 + Math.sin(lightOrbit * 1.7) * 0.4;
+        cyanRim.intensity = 2.4 + Math.cos(lightOrbit * 1.5) * 0.4;
+      } else {
+        violetRim.position.set(-5.6, 3.2, -2.5);
+        cyanRim.position.set(5.6, 2.8, -2.0);
+        keyLight.position.set(5.2, 4.8, 3.6);
+        violetRim.intensity = isLight ? 1.5 : 2.4;
+        cyanRim.intensity = isLight ? 1.4 : 2.2;
+      }
 
       const override = overrideRef.current;
-      const desiredYaw = override
+      const desiredYaw = isOrbit4d
+        ? elapsed * 0.45 + dragYawOffset
+        : override
         ? THREE.MathUtils.degToRad(override.y)
-        : baseYaw + dragYawOffset + swayYaw + (isDragging ? 0 : ptrX * 0.14);
-      const desiredPitch = override
+        : baseYaw + showcaseYaw + dragYawOffset + swayYaw + (isDragging ? 0 : ptrX * 0.14);
+      const desiredPitch = isOrbit4d
+        ? THREE.MathUtils.degToRad(override ? override.x : 7) + Math.sin(elapsed * 0.55) * 0.06
+        : override
         ? THREE.MathUtils.degToRad(override.x)
         : basePitch + dragPitchOffset + (isDragging ? 0 : ptrY * 0.08);
-      const desiredRoll = override ? 0 : baseRoll + swayRoll - (isDragging ? 0 : ptrX * 0.025);
+      const desiredRoll = override && !isOrbit4d ? 0 : baseRoll + swayRoll - (isDragging ? 0 : ptrX * 0.02);
 
-      laptopGroup.rotation.y = THREE.MathUtils.damp(laptopGroup.rotation.y, desiredYaw, 6, dt);
-      laptopGroup.rotation.x = THREE.MathUtils.damp(laptopGroup.rotation.x, desiredPitch, 6, dt);
-      laptopGroup.rotation.z = THREE.MathUtils.damp(laptopGroup.rotation.z, desiredRoll, 6, dt);
-      laptopGroup.position.y = floatBaseY + bob;
+      heroGroup.rotation.y = THREE.MathUtils.damp(heroGroup.rotation.y, desiredYaw, isOrbit4d ? 6.5 : 7.5, dt);
+      heroGroup.rotation.x = THREE.MathUtils.damp(heroGroup.rotation.x, desiredPitch, 8.5, dt);
+      heroGroup.rotation.z = THREE.MathUtils.damp(heroGroup.rotation.z, desiredRoll, 7.5, dt);
+      heroGroup.position.y = floatBaseY + bob;
 
-      const desiredScale = zoomRef.current;
-      const nextScale = THREE.MathUtils.damp(laptopGroup.scale.x, desiredScale, 7, dt);
-      laptopGroup.scale.setScalar(nextScale);
+      switchScale = THREE.MathUtils.damp(switchScale, 1, 11, dt);
+      const desiredScale = zoomRef.current * switchScale;
+      const nextScale = THREE.MathUtils.damp(heroGroup.scale.x, desiredScale, 12, dt);
+      heroGroup.scale.setScalar(nextScale);
 
       // Gentle pedestal rim lighting shadow pulsing with hover height
       const shadowScale = 1 - bob * 0.65;
-      shadowPlane.scale.set(shadowScale, shadowScale, 1);
+      shadowPlane.scale.set(baseShadowScale[0] * shadowScale, baseShadowScale[1] * shadowScale, 1);
 
-      // Ambient drifting particles
+      // Ambient drifting particles (calm & subtle)
       for (let i = 0; i < particleCount; i++) {
         const s = pSeeds[i];
-        const a = s.angle + elapsed * s.speed * 0.45;
+        const a = s.angle + elapsed * s.speed * 0.38;
         dummy.position.set(
           Math.cos(a) * s.radius,
-          s.y + Math.sin(elapsed * 0.9 + s.phase) * 0.16,
+          s.y + Math.sin(elapsed * 0.8 + s.phase) * 0.14,
           Math.sin(a) * s.radius * 0.5 - 0.85
         );
-        dummy.rotation.set(elapsed * 0.4 + s.phase, elapsed * 0.5, 0);
-        dummy.scale.setScalar(s.scale);
+        dummy.rotation.set(elapsed * 0.35 + s.phase, elapsed * 0.45, 0);
+        dummy.scale.setScalar(s.scale * (isLight ? 0.7 : 0.95));
         dummy.updateMatrix();
         particles.setMatrixAt(i, dummy.matrix);
       }
@@ -1024,6 +1259,10 @@ export function HeroLaptop3D({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      clearTimeout(prewarmTimer);
+      if (resumeAutoTimer) {
+        window.clearTimeout(resumeAutoTimer);
+      }
       ro.disconnect();
       if (!interactive) {
         container.removeEventListener('pointerdown', handlePointerDown);
@@ -1049,33 +1288,33 @@ export function HeroLaptop3D({
       <div
         ref={mountRef}
         className={`w-full h-full relative ${className}`}
-        aria-label="Interactive 3D Zenith Aero X16 Studio model"
+        aria-label={`Interactive 3D ${productName} model`}
       />
     );
   }
 
   return (
     <div
-      className={`group relative w-full h-[340px] sm:h-[440px] lg:h-[520px] select-none ${className}`}
+      className={`group relative w-full h-[330px] sm:h-[430px] lg:h-[510px] select-none ${className}`}
     >
       <div
         ref={mountRef}
         role="img"
-        aria-label="Interactive 3D Zenith Aero X16 Studio laptop — drag to rotate 360 degrees"
+        aria-label={`Interactive 3D ${productName} — drag to rotate 360 degrees`}
         className="w-full h-full touch-none focus:outline-none"
       />
-      <div className="pointer-events-none absolute bottom-3 right-3 sm:right-6 flex items-center gap-2 opacity-80 group-hover:opacity-100 transition-opacity">
-        <span className="text-[11px] font-medium text-slate-300 bg-[#08090F]/85 border border-white/10 rounded-lg px-2.5 py-1.5">
+      <div className="pointer-events-none absolute bottom-2 right-2 sm:right-5 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+        <span className="text-[11px] font-medium text-slate-200 bg-[#0B0D14]/88 border border-white/12 rounded-md px-2.5 py-1">
           Drag to rotate · Double-click to reset
         </span>
         {onInspect && (
           <button
             type="button"
             onClick={() => onInspectRef.current?.()}
-            aria-label="Open full 3D inspector"
-            className="pointer-events-auto text-[11px] font-semibold text-[#00F0FF] bg-[#08090F]/90 border border-[#00F0FF]/35 hover:border-[#00F0FF] rounded-lg px-2.5 py-1.5 transition-colors cursor-pointer"
+            aria-label="Open full 4D inspector"
+            className="pointer-events-auto text-[11px] font-semibold text-white bg-[#0B0D14]/92 border border-white/22 hover:border-sky-400/70 hover:text-sky-300 rounded-md px-2.5 py-1 transition-colors cursor-pointer"
           >
-            Inspect
+            4D View
           </button>
         )}
       </div>

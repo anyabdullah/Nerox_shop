@@ -25,11 +25,11 @@ export function Footer() {
   };
 
   const quickCategories = [
-    'Smartphones',
-    'Laptops & Ultrabooks',
-    'Gaming PCs & Rigs',
-    'Monitors & Displays',
-    'Headphones & Studio Gear',
+    { label: 'Smartphones', value: 'Smartphones & Foldables' },
+    { label: 'Laptops', value: 'Laptops & Ultrabooks' },
+    { label: 'Gaming PCs', value: 'Gaming PCs & Workstations' },
+    { label: 'Monitors & Keyboards', value: 'Keyboards, Mice & Monitors' },
+    { label: 'Audio', value: 'Audio & Headphones' },
   ];
 
   return (
@@ -52,18 +52,18 @@ export function Footer() {
             <h3 className="text-xs font-semibold text-[var(--text-primary)] mb-3.5">Categories</h3>
             <ul className="space-y-2.5 text-sm text-[var(--text-secondary)]">
               {quickCategories.map((cat) => (
-                <li key={cat}>
+                <li key={cat.value}>
                   <button
                     type="button"
                     onClick={() => {
-                      navigate(`/?category=${encodeURIComponent(cat)}`);
+                      navigate(`/?category=${encodeURIComponent(cat.value)}`);
                       window.setTimeout(() => {
                         document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
                       }, 80);
                     }}
                     className="hover:text-[var(--text-primary)] transition-colors text-left cursor-pointer"
                   >
-                    {cat.split(' & ')[0]}
+                    {cat.label}
                   </button>
                 </li>
               ))}
@@ -73,6 +73,11 @@ export function Footer() {
           <div className="md:col-span-2">
             <h3 className="text-xs font-semibold text-[var(--text-primary)] mb-3.5">Account & Store</h3>
             <ul className="space-y-2.5 text-sm text-[var(--text-secondary)]">
+              <li>
+                <Link to="/track" className="hover:text-[#00F0FF] transition-colors">
+                  Track Order
+                </Link>
+              </li>
               <li>
                 <Link to="/account" className="hover:text-[var(--text-primary)] transition-colors">
                   Order History

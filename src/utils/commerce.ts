@@ -198,7 +198,7 @@ export function buildCategorySalesData(orders: Order[], products: Product[]): { 
     for (const item of order.items) {
       const prod = productMap.get(item.productId);
       const rawCat = prod?.category ?? 'Other';
-      const shortCat = rawCat.split(' & ')[0].replace(' (GPUs, CPUs, SSDs)', '');
+      const shortCat = rawCat.split(' & ')[0].replace(' (GPUs, CPUs & Storage)', '').replace(' (GPUs, CPUs, SSDs)', '');
       const prev = totals.get(shortCat) ?? { sales: 0, units: 0 };
       totals.set(shortCat, {
         sales: round2(prev.sales + item.price * item.quantity),
@@ -238,7 +238,20 @@ export function mergeCatalogProducts(baseProducts: Product[], remoteProducts: Pr
     }
   }
 
-  const mergedBase = baseProducts.map((p) => remoteMap.get(p.id) ?? p);
+  const mergedBase = baseProducts.map((p) => {
+    const remote = remoteMap.get(p.id);
+    if (!remote) return p;
+    const baseHasStudioPhoto =
+      p.image.includes('showcase_') || p.image.startsWith('data:image/');
+    const remoteHasLegacyPath =
+      typeof remote.image === 'string' &&
+      (remote.image.includes('images.unsplash.com') ||
+        remote.image.startsWith('/src/assets/images/'));
+    if (baseHasStudioPhoto && remoteHasLegacyPath) {
+      return { ...remote, image: p.image };
+    }
+    return remote;
+  });
   return [...customAdditions, ...mergedBase];
 }
 

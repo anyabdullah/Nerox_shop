@@ -1,15 +1,10 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, Copy, Info, Mail, ShieldAlert, TriangleAlert, X } from 'lucide-react';
+import { CheckCircle2, Info, Mail, ShieldAlert, TriangleAlert, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
 export function ToastContainer() {
-  const { toasts, dismissToast, pushToast } = useStore();
-
-  const handleCopyOtp = (code: string) => {
-    navigator.clipboard?.writeText(code).catch(() => {});
-    pushToast({ title: 'Code copied', description: `${code} ready to paste.`, variant: 'info' });
-  };
+  const { toasts, dismissToast } = useStore();
 
   return (
     <div
@@ -47,21 +42,6 @@ export function ToastContainer() {
                     <p className={`text-xs mt-0.5 leading-relaxed ${isOtp ? 'text-slate-300' : 'text-[var(--text-secondary)]'}`}>
                       {toast.description}
                     </p>
-                  )}
-                  {isOtp && toast.otpCode && (
-                    <div className="mt-2.5 flex items-center justify-between gap-3 rounded-lg bg-white/5 border border-white/10 px-3 py-2">
-                      <span className="font-mono-num text-lg font-semibold tracking-[0.26em] text-[#00F0FF]">
-                        {toast.otpCode}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyOtp(toast.otpCode!)}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-white/10 hover:bg-white/15 px-2.5 py-1 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        Copy
-                      </button>
-                    </div>
                   )}
                 </div>
                 <button

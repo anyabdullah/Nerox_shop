@@ -7,13 +7,13 @@
 4. Order status updates and deletions are restricted exclusively to verified administrators. Terminal statuses (`Delivered`, `Cancelled`) are locked except for admin overrides.
 5. Private user documents (`/users/{userId}`) containing profile PII, wishlist (bounded `<= 100`), and cart (bounded `<= 50`) are readable and writable only by `request.auth.uid == userId` or `isAdmin()`.
 6. All document IDs are validated against `^[a-zA-Z0-9_\-]+$` with length `<= 128`.
-7. Admin privileges require `request.auth.token.email_verified == true` for the bootstrapped admin email or an entry in `/admins/{uid}`.
+7. Admin privileges require `request.auth.token.email_verified == true` exclusively for `abdullahprojects132@gmail.com`. All other accounts and legacy `/admins/{uid}` documents are denied.
 
 ## Dirty Dozen Attack Payloads
 1. Unauthenticated product creation (`POST /products/hacked`) -> DENIED.
 2. Non-admin updating product price (`PATCH /products/zenith-aero-x16 { price: 1 }`) -> DENIED.
 3. Shadow field injection on product create (`{ ...valid, isVerified: true }`) -> DENIED via `hasOnly`.
-4. Unverified admin email spoof (`email: 'abdullahh73838@gmail.com', email_verified: false`) -> DENIED.
+4. Unverified admin email spoof (`email: 'abdullahprojects132@gmail.com', email_verified: false`) -> DENIED.
 5. Cross-user order read (`GET /orders/NRX-84920` as different UID) -> DENIED.
 6. Unscoped order list scraping (`LIST /orders` without matching `userId`) -> DENIED.
 7. Order creation spoofing another user's `userId` -> DENIED.
